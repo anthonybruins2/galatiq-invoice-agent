@@ -1,0 +1,2 @@
+invoice_id,vendor,amount,due_date,item,quantity
+DEMO-003,Example Supplier,125,1/15/2027,WidgetB,2

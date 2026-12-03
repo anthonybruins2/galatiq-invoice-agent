@@ -1,0 +1,1056 @@
+{
+  "mode": "offline_mock",
+  "checks_passed": 6,
+  "checks_total": 6,
+  "live_model_calls": 0,
+  "results": [
+    {
+      "run_id": "7f2952b0aeac4369a80f07b389172f63",
+      "mode": "offline_mock",
+      "file": "clean.txt",
+      "status": "paid_mock",
+      "reason_codes": [],
+      "payment": {
+        "status": "simulated_success",
+        "payment_id": "mock-1cb90d1dea7b4a32bf046b1f47d76e8c",
+        "call_id": "6224be1b84be4806b36cd2faebf6f379"
+      },
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.566828+00:00",
+          "role": "ingestion",
+          "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "anchors": [
+            "line:1",
+            "line:2",
+            "line:3",
+            "line:4",
+            "line:5",
+            "line:6"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.567974+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.568034+00:00",
+          "role": "validation",
+          "call_id": "mock-ee2f0e3a345b40a58bee01adfd330148"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.568091+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-ee2f0e3a345b40a58bee01adfd330148",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.569847+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+            "sqlite:inventory/item=WidgetA"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.569944+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "approve",
+          "accepted": true
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.570022+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "gate-b2f8e95b0ef34ae2bba58d4e0123f6c6",
+          "record_count": 1
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.571696+00:00",
+          "role": "executor",
+          "tool": "mock_payment",
+          "call_id": "6224be1b84be4806b36cd2faebf6f379"
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.571780+00:00",
+          "status": "paid_mock"
+        }
+      ],
+      "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+      "invoice": {
+        "invoice_id": "DEMO-001",
+        "vendor": "Example Supplier",
+        "amount": "125.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "WidgetA",
+            2
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-001",
+          "anchor": "line:1",
+          "quote": "Invoice ID: DEMO-001"
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "line:2",
+          "quote": "Vendor: Example Supplier"
+        },
+        "amount": {
+          "value": "$125.00",
+          "anchor": "line:3",
+          "quote": "Amount: $125.00"
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "line:4",
+          "quote": "Due Date: 2027-01-15"
+        },
+        "items": [
+          {
+            "item": {
+              "value": "WidgetA",
+              "anchor": "line:6",
+              "quote": "WidgetA x 2"
+            },
+            "quantity": {
+              "value": "2",
+              "anchor": "line:6",
+              "quote": "WidgetA x 2"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+      "inventory": [
+        {
+          "item": "WidgetA",
+          "stock": 15,
+          "source": "sqlite:inventory/item=WidgetA",
+          "requested": 2,
+          "call_id": "mock-ee2f0e3a345b40a58bee01adfd330148"
+        }
+      ],
+      "validation": "passed",
+      "inventory_snapshot": "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "approve",
+        "evidence_ids": [
+          "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "reason_code": "all_checks_pass"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 24.1
+    },
+    {
+      "run_id": "e388ac7a033e4e979b2bc020e3d37fe8",
+      "mode": "offline_mock",
+      "file": "clean.csv",
+      "status": "paid_mock",
+      "reason_codes": [],
+      "payment": {
+        "status": "simulated_success",
+        "payment_id": "mock-28332d3c11fa4de7a2a3894380b9e620",
+        "call_id": "a0759dbcd92246c4a131bd32a80e21a1"
+      },
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.575271+00:00",
+          "role": "ingestion",
+          "source_id": "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+          "anchors": [
+            "row:2/col:1",
+            "row:2/col:2",
+            "row:2/col:3",
+            "row:2/col:4",
+            "row:2/col:5",
+            "row:2/col:6"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.575613+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.575675+00:00",
+          "role": "validation",
+          "call_id": "mock-783674303ed84e00bc377a2e9733c68b"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.575717+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-783674303ed84e00bc377a2e9733c68b",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.577364+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:7d0e7a36a76e069454c56cc7cb38668d1dbbb018bf1503e36162cdb16740e433",
+            "sqlite:inventory/item=WidgetB"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.577459+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "approve",
+          "accepted": true
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.577566+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "gate-4926d8d841c14b1a8311a6c069c80f62",
+          "record_count": 1
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.579042+00:00",
+          "role": "executor",
+          "tool": "mock_payment",
+          "call_id": "a0759dbcd92246c4a131bd32a80e21a1"
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.579102+00:00",
+          "status": "paid_mock"
+        }
+      ],
+      "source_id": "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+      "invoice": {
+        "invoice_id": "DEMO-003",
+        "vendor": "Example Supplier",
+        "amount": "125.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "WidgetB",
+            2
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-003",
+          "anchor": "row:2/col:1",
+          "quote": "invoice_id: DEMO-003"
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "row:2/col:2",
+          "quote": "vendor: Example Supplier"
+        },
+        "amount": {
+          "value": "125.00",
+          "anchor": "row:2/col:3",
+          "quote": "amount: 125.00"
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "row:2/col:4",
+          "quote": "due_date: 2027-01-15"
+        },
+        "items": [
+          {
+            "item": {
+              "value": "WidgetB",
+              "anchor": "row:2/col:5",
+              "quote": "item: WidgetB"
+            },
+            "quantity": {
+              "value": "2",
+              "anchor": "row:2/col:6",
+              "quote": "quantity: 2"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+      "inventory": [
+        {
+          "item": "WidgetB",
+          "stock": 10,
+          "source": "sqlite:inventory/item=WidgetB",
+          "requested": 2,
+          "call_id": "mock-783674303ed84e00bc377a2e9733c68b"
+        }
+      ],
+      "validation": "passed",
+      "inventory_snapshot": "inventory-snapshot:7d0e7a36a76e069454c56cc7cb38668d1dbbb018bf1503e36162cdb16740e433",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "approve",
+        "evidence_ids": [
+          "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:7d0e7a36a76e069454c56cc7cb38668d1dbbb018bf1503e36162cdb16740e433",
+          "sqlite:inventory/item=WidgetB"
+        ],
+        "reason_code": "all_checks_pass"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "66263bafcc7688dc58f92b7afe4486f2c4902e416e2a327e3b368613733fbd4e",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:7d0e7a36a76e069454c56cc7cb38668d1dbbb018bf1503e36162cdb16740e433",
+          "sqlite:inventory/item=WidgetB"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 7.07
+    },
+    {
+      "run_id": "1ca8293a132e4d18aa255c96c63ec405",
+      "mode": "offline_mock",
+      "file": "clean.xml",
+      "status": "paid_mock",
+      "reason_codes": [],
+      "payment": {
+        "status": "simulated_success",
+        "payment_id": "mock-6804db3a24d84afebf2703f9ff059605",
+        "call_id": "b528aacdb15c4d608aadc8843b895e8a"
+      },
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.581797+00:00",
+          "role": "ingestion",
+          "source_id": "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+          "anchors": [
+            "/invoice/invoice_id[1]",
+            "/invoice/vendor[2]",
+            "/invoice/amount[3]",
+            "/invoice/due_date[4]",
+            "/invoice/items[5]/line[1]/item[1]",
+            "/invoice/items[5]/line[1]/quantity[2]"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.582085+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.582132+00:00",
+          "role": "validation",
+          "call_id": "mock-8967953dc65f4f67a61c94e6c678106f"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.582172+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-8967953dc65f4f67a61c94e6c678106f",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.583586+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+            "sqlite:inventory/item=WidgetA"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.583659+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "approve",
+          "accepted": true
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.583721+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "gate-a1c8e06c8663463493031f17bad9be76",
+          "record_count": 1
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.584993+00:00",
+          "role": "executor",
+          "tool": "mock_payment",
+          "call_id": "b528aacdb15c4d608aadc8843b895e8a"
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.585041+00:00",
+          "status": "paid_mock"
+        }
+      ],
+      "source_id": "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+      "invoice": {
+        "invoice_id": "DEMO-004",
+        "vendor": "Example Supplier",
+        "amount": "125.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "WidgetA",
+            2
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-004",
+          "anchor": "/invoice/invoice_id[1]",
+          "quote": "invoice_id: DEMO-004"
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "/invoice/vendor[2]",
+          "quote": "vendor: Example Supplier"
+        },
+        "amount": {
+          "value": "125.00",
+          "anchor": "/invoice/amount[3]",
+          "quote": "amount: 125.00"
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "/invoice/due_date[4]",
+          "quote": "due_date: 2027-01-15"
+        },
+        "items": [
+          {
+            "item": {
+              "value": "WidgetA",
+              "anchor": "/invoice/items[5]/line[1]/item[1]",
+              "quote": "item: WidgetA"
+            },
+            "quantity": {
+              "value": "2",
+              "anchor": "/invoice/items[5]/line[1]/quantity[2]",
+              "quote": "quantity: 2"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+      "inventory": [
+        {
+          "item": "WidgetA",
+          "stock": 15,
+          "source": "sqlite:inventory/item=WidgetA",
+          "requested": 2,
+          "call_id": "mock-8967953dc65f4f67a61c94e6c678106f"
+        }
+      ],
+      "validation": "passed",
+      "inventory_snapshot": "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "approve",
+        "evidence_ids": [
+          "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "reason_code": "all_checks_pass"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "88d8c3631c68f27928c12d2a7fa09f8fd98b973932d613e36cfc1b2cd1721c61",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 5.64
+    },
+    {
+      "run_id": "0c1fea72afe64c708aa9e685371f0fb5",
+      "mode": "offline_mock",
+      "file": "clean.pdf",
+      "status": "paid_mock",
+      "reason_codes": [],
+      "payment": {
+        "status": "simulated_success",
+        "payment_id": "mock-49efa0660e0d4013a22f1e3ca8ca615e",
+        "call_id": "2788da16a7724e7685f124b1e106afb0"
+      },
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.613525+00:00",
+          "role": "ingestion",
+          "source_id": "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+          "anchors": [
+            "page:1/line:1",
+            "page:1/line:2",
+            "page:1/line:3",
+            "page:1/line:4",
+            "page:1/line:5"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.613939+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.613989+00:00",
+          "role": "validation",
+          "call_id": "mock-7f9961f0e70b4259ba402ad56d6dacd8"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.614038+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-7f9961f0e70b4259ba402ad56d6dacd8",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.618435+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+            "sqlite:inventory/item=WidgetA"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.618549+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "approve",
+          "accepted": true
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.618617+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "gate-6762ab2bb2c54b1a8a265980f778573b",
+          "record_count": 1
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.622443+00:00",
+          "role": "executor",
+          "tool": "mock_payment",
+          "call_id": "2788da16a7724e7685f124b1e106afb0"
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.622543+00:00",
+          "status": "paid_mock"
+        }
+      ],
+      "source_id": "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+      "invoice": {
+        "invoice_id": "DEMO-005",
+        "vendor": "Example Supplier",
+        "amount": "125.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "WidgetA",
+            2
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-005",
+          "anchor": "page:1/line:1",
+          "quote": "Invoice ID: DEMO-005"
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "page:1/line:2",
+          "quote": "Vendor: Example Supplier"
+        },
+        "amount": {
+          "value": "$125.00",
+          "anchor": "page:1/line:3",
+          "quote": "Amount: $125.00"
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "page:1/line:4",
+          "quote": "Due Date: 2027-01-15"
+        },
+        "items": [
+          {
+            "item": {
+              "value": "WidgetA",
+              "anchor": "page:1/line:5",
+              "quote": "WidgetA x 2"
+            },
+            "quantity": {
+              "value": "2",
+              "anchor": "page:1/line:5",
+              "quote": "WidgetA x 2"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+      "inventory": [
+        {
+          "item": "WidgetA",
+          "stock": 15,
+          "source": "sqlite:inventory/item=WidgetA",
+          "requested": 2,
+          "call_id": "mock-7f9961f0e70b4259ba402ad56d6dacd8"
+        }
+      ],
+      "validation": "passed",
+      "inventory_snapshot": "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "approve",
+        "evidence_ids": [
+          "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "reason_code": "all_checks_pass"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "705906b7077527dedf0387f685a881b68624d0f0628e5a2dd86524ec3580f1cc",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 37.31
+    },
+    {
+      "run_id": "ae838baa972f4d22bdc8046895bd4828",
+      "mode": "offline_mock",
+      "file": "mismatch.json",
+      "status": "rejected",
+      "reason_codes": [
+        "stock_mismatch"
+      ],
+      "payment": null,
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.625418+00:00",
+          "role": "ingestion",
+          "source_id": "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+          "anchors": [
+            "$.invoice_id",
+            "$.vendor",
+            "$.amount",
+            "$.due_date",
+            "$.items[0].item",
+            "$.items[0].quantity"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.625836+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.625885+00:00",
+          "role": "validation",
+          "call_id": "mock-97e283d571ed4051b4075b6c63048902"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.625929+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-97e283d571ed4051b4075b6c63048902",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.627744+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:29bcf548512830aba4453e82269576fa9e679975465c7025b8eb45570dc2a581",
+            "sqlite:inventory/item=GadgetX"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.627818+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "reject",
+          "accepted": true
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.627867+00:00",
+          "status": "rejected"
+        }
+      ],
+      "source_id": "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+      "invoice": {
+        "invoice_id": "DEMO-002",
+        "vendor": "Example Supplier",
+        "amount": "500.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "GadgetX",
+            20
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-002",
+          "anchor": "$.invoice_id",
+          "quote": "$.invoice_id: \"DEMO-002\""
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "$.vendor",
+          "quote": "$.vendor: \"Example Supplier\""
+        },
+        "amount": {
+          "value": "500.00",
+          "anchor": "$.amount",
+          "quote": "$.amount: \"500.00\""
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "$.due_date",
+          "quote": "$.due_date: \"2027-01-15\""
+        },
+        "items": [
+          {
+            "item": {
+              "value": "GadgetX",
+              "anchor": "$.items[0].item",
+              "quote": "$.items[0].item: \"GadgetX\""
+            },
+            "quantity": {
+              "value": "20",
+              "anchor": "$.items[0].quantity",
+              "quote": "$.items[0].quantity: 20"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+      "inventory": [
+        {
+          "item": "GadgetX",
+          "stock": 5,
+          "source": "sqlite:inventory/item=GadgetX",
+          "requested": 20,
+          "call_id": "mock-97e283d571ed4051b4075b6c63048902"
+        }
+      ],
+      "validation": "failed",
+      "inventory_snapshot": "inventory-snapshot:29bcf548512830aba4453e82269576fa9e679975465c7025b8eb45570dc2a581",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "reject",
+        "evidence_ids": [
+          "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:29bcf548512830aba4453e82269576fa9e679975465c7025b8eb45570dc2a581",
+          "sqlite:inventory/item=GadgetX"
+        ],
+        "reason_code": "validation_failed"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "32589932db99bfe5e500f73111892641bd7d0c99c3e0bd189882868bab8d769b",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:29bcf548512830aba4453e82269576fa9e679975465c7025b8eb45570dc2a581",
+          "sqlite:inventory/item=GadgetX"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 5.12
+    },
+    {
+      "run_id": "07632a80bc9641858fc12dff02a720c2",
+      "mode": "offline_mock",
+      "file": "clean.txt",
+      "status": "duplicate",
+      "reason_codes": [],
+      "payment": {
+        "status": "already_paid",
+        "payment_id": "mock-1cb90d1dea7b4a32bf046b1f47d76e8c"
+      },
+      "trace": [
+        {
+          "event": "retrieved",
+          "at": "2026-12-03T01:56:31.628661+00:00",
+          "role": "ingestion",
+          "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "anchors": [
+            "line:1",
+            "line:2",
+            "line:3",
+            "line:4",
+            "line:5",
+            "line:6"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.628916+00:00",
+          "source": "ingestion",
+          "destination": "validation",
+          "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5"
+        },
+        {
+          "event": "tool_requested",
+          "at": "2026-12-03T01:56:31.628957+00:00",
+          "role": "validation",
+          "call_id": "mock-48c6defe278c494aaea60c8b51838672"
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.628990+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "mock-48c6defe278c494aaea60c8b51838672",
+          "record_count": 1
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.629114+00:00",
+          "source": "validation",
+          "destination": "approval",
+          "evidence_ids": [
+            "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+            "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+            "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+            "sqlite:inventory/item=WidgetA"
+          ]
+        },
+        {
+          "event": "handoff",
+          "at": "2026-12-03T01:56:31.629172+00:00",
+          "source": "approval",
+          "destination": "verifier",
+          "attempt": 1,
+          "decision": "approve",
+          "accepted": true
+        },
+        {
+          "event": "tool_completed",
+          "at": "2026-12-03T01:56:31.629221+00:00",
+          "role": "validation",
+          "tool": "lookup_inventory",
+          "call_id": "gate-9a9d3702ed334d4b850ac0837b3f3e39",
+          "record_count": 1
+        },
+        {
+          "event": "completed",
+          "at": "2026-12-03T01:56:31.629287+00:00",
+          "status": "duplicate"
+        }
+      ],
+      "source_id": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+      "invoice": {
+        "invoice_id": "DEMO-001",
+        "vendor": "Example Supplier",
+        "amount": "125.00",
+        "due_date": "2027-01-15",
+        "items": [
+          [
+            "WidgetA",
+            2
+          ]
+        ]
+      },
+      "field_evidence": {
+        "invoice_id": {
+          "value": "DEMO-001",
+          "anchor": "line:1",
+          "quote": "Invoice ID: DEMO-001"
+        },
+        "vendor": {
+          "value": "Example Supplier",
+          "anchor": "line:2",
+          "quote": "Vendor: Example Supplier"
+        },
+        "amount": {
+          "value": "$125.00",
+          "anchor": "line:3",
+          "quote": "Amount: $125.00"
+        },
+        "due_date": {
+          "value": "2027-01-15",
+          "anchor": "line:4",
+          "quote": "Due Date: 2027-01-15"
+        },
+        "items": [
+          {
+            "item": {
+              "value": "WidgetA",
+              "anchor": "line:6",
+              "quote": "WidgetA x 2"
+            },
+            "quantity": {
+              "value": "2",
+              "anchor": "line:6",
+              "quote": "WidgetA x 2"
+            }
+          }
+        ]
+      },
+      "field_evidence_source": "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+      "inventory": [
+        {
+          "item": "WidgetA",
+          "stock": 15,
+          "source": "sqlite:inventory/item=WidgetA",
+          "requested": 2,
+          "call_id": "mock-48c6defe278c494aaea60c8b51838672"
+        }
+      ],
+      "validation": "passed",
+      "inventory_snapshot": "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+      "policy": {
+        "threshold": "10000.00",
+        "high_value_action": "hold",
+        "inventory": "read_only_snapshot",
+        "version": "1"
+      },
+      "policy_id": "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+      "approval": {
+        "decision": "approve",
+        "evidence_ids": [
+          "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "reason_code": "all_checks_pass"
+      },
+      "critique": {
+        "accepted": true,
+        "evidence_ids": [
+          "389434ee49b7ac1342e93df25fcdb59d454d22bd7f6749c70f09450898dff9b5",
+          "policy:0f206217085aeb4b6c4ca9ce604726ec50ab4f6e3b35b230827e495c997a4cba",
+          "inventory-snapshot:b73c3dd7a8b45a09728f901eb45e6c1c9335c8b0695e23401600858eee3f8f53",
+          "sqlite:inventory/item=WidgetA"
+        ],
+        "issue_code": "none"
+      },
+      "elapsed_ms": 1.23
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"model":"grok-4.7","invoice_root":"data","runtime_dir":"runtime","high_value_threshold":"10000.00","max_file_bytes":2000000,"max_evidence_chars":24000,"max_model_calls":8,"max_output_tokens":3500,"timeout_seconds":30,"run_deadline_seconds":180,"allow_external_evidence":false}

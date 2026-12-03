@@ -1,0 +1,1 @@
+<invoice><invoice_id>DEMO-004</invoice_id><vendor>Example Supplier</vendor><amount>125.00</amount><due_date>2027-01-15</due_date><items><line><item>WidgetA</item><quantity>2</quantity></line></items></invoice>

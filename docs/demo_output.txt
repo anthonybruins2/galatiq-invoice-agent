@@ -1,0 +1,9 @@
+ACME / OFFLINE MOCK DEMO — no bank or model API calls
+FILE                 STATUS                MS  REASONS
+clean.txt            paid_mock          24.10  -
+clean.csv            paid_mock           7.07  -
+clean.xml            paid_mock           5.64  -
+clean.pdf            paid_mock          37.31  -
+mismatch.json        rejected            5.12  stock_mismatch
+clean.txt            duplicate           1.23  -
+Expected dispositions: 6/6

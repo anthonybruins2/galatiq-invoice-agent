@@ -1,0 +1,102 @@
+"""Bounded parsers; every returned passage has a locator and document hash."""
+import csv, hashlib, io, json, re, sqlite3
+from pathlib import Path
+from datetime import datetime, timezone, date
+from defusedxml import ElementTree
+from pypdf import PdfReader
+from .contracts import InputError, AccessError
+
+def stamp(): return datetime.now(timezone.utc).isoformat()
+def digest(b): return hashlib.sha256(b).hexdigest()
+def unique_json(pairs):
+    result = {}
+    for k,v in pairs:
+        if k in result: raise InputError('duplicate JSON key')
+        result[k]=v
+    return result
+
+def flatten_json(value, path='$'):
+    if isinstance(value, dict):
+        for k,v in value.items(): yield from flatten_json(v, f'{path}.{k}')
+    elif isinstance(value,list):
+        for i,v in enumerate(value): yield from flatten_json(v,f'{path}[{i}]')
+    else: yield path, f'{path}: {json.dumps(value,ensure_ascii=False)}'
+
+def parse_txt(raw):
+    return [(f'line:{i}',t) for i,t in enumerate(raw.decode('utf-8-sig').splitlines(),1) if t.strip()]
+def parse_json(raw): return list(flatten_json(json.loads(raw.decode('utf-8-sig'),object_pairs_hook=unique_json,parse_float=str)))
+def parse_csv(raw):
+    rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig')),strict=True))
+    if len(rows)<2 or len(set(rows[0]))!=len(rows[0]) or any(len(r)!=len(rows[0]) for r in rows[1:]): raise InputError('CSV header or row mismatch')
+    return [(f'row:{i}/col:{j}',f'{h}: {v}') for i,r in enumerate(rows[1:],2) for j,(h,v) in enumerate(zip(rows[0],r),1)]
+def parse_xml(raw):
+    root=ElementTree.fromstring(raw)
+    def walk(el,path):
+        for k,v in el.attrib.items(): yield f'{path}/@{k}',f'{k}: {v}'
+        if el.text and el.text.strip(): yield path,f'{el.tag.split("}")[-1]}: {el.text.strip()}'
+        for i,ch in enumerate(el,1): yield from walk(ch,f'{path}/{ch.tag.split("}")[-1]}[{i}]')
+    return list(walk(root,'/'+root.tag.split('}')[-1]))
+def parse_pdf(raw):
+    reader=PdfReader(io.BytesIO(raw))
+    if reader.is_encrypted: raise InputError('encrypted PDF; provide unlocked copy')
+    if len(reader.pages)>50: raise InputError('PDF exceeds page limit')
+    result=[]
+    for p,page in enumerate(reader.pages,1):
+        txt=page.extract_text() or ''
+        if not txt.strip(): raise InputError('PDF page has no text; provide OCR text or searchable PDF')
+        result.extend((f'page:{p}/line:{i}',line) for i,line in enumerate(txt.splitlines(),1) if line.strip())
+    return result
+PARSERS={'.txt':parse_txt,'.json':parse_json,'.csv':parse_csv,'.xml':parse_xml,'.pdf':parse_pdf}
+
+class EvidenceStore:
+    def __init__(self,db,root,runtime,cfg):
+        self.db=db; self.root=Path(root).resolve(); self.runtime=Path(runtime); self.cfg=cfg
+        self.db.execute('CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, name TEXT, scope TEXT, status TEXT, refreshed TEXT, effective TEXT)')
+        self.db.execute('CREATE TABLE IF NOT EXISTS passages (source TEXT, anchor TEXT, text TEXT, PRIMARY KEY(source,anchor))')
+        self.db.commit()
+    def ingest(self,path, supersedes=None, effective=None):
+        if effective is not None:
+            try: valid_date=date.fromisoformat(effective)
+            except ValueError: raise InputError('invalid effective date') from None
+            if valid_date>datetime.now(timezone.utc).date(): raise InputError('future-effective replacement is not active yet')
+        path=Path(path).resolve()
+        if not path.is_relative_to(self.root): raise AccessError('file outside approved invoice root')
+        if not path.is_file(): raise InputError('file missing')
+        if path.suffix.lower() not in PARSERS: raise InputError('unsupported file format')
+        if path.stat().st_size>self.cfg.max_file_bytes: raise InputError('file exceeds size limit')
+        with path.open('rb') as f: raw=f.read(self.cfg.max_file_bytes+1)
+        if len(raw)>self.cfg.max_file_bytes: raise InputError('file exceeds size limit')
+        sid=digest(raw)
+        old=self.db.execute('SELECT status FROM sources WHERE id=?',(sid,)).fetchone()
+        if old and old[0]!='active': raise AccessError('source revoked or superseded')
+        try: passages=PARSERS[path.suffix.lower()](raw)
+        except InputError: raise
+        except Exception as e: raise InputError(f'parse failure ({type(e).__name__})') from None
+        if not passages or sum(len(a)+len(t) for a,t in passages)>self.cfg.max_evidence_chars: raise InputError('empty or oversized extracted evidence; split or replace file')
+        if supersedes is not None:
+            if supersedes==sid: raise InputError('replacement is identical to current source')
+            previous=self.get(supersedes)
+            # Explicit operator action; independently verify both source invoice identities.
+            from .extraction import offline_extract
+            a=offline_extract(previous).invoice_id; b=offline_extract(dict(passages)).invoice_id
+            if not a or not b or a.value.casefold()!=b.value.casefold(): raise InputError('replacement invoice identity differs or is missing')
+        originals=self.runtime/'originals'; originals.mkdir(exist_ok=True)
+        target=originals/(sid+path.suffix.lower())
+        if not target.exists(): target.write_bytes(raw)
+        with self.db:
+            self.db.execute('INSERT OR IGNORE INTO sources VALUES (?,?,?,?,?,?)',(sid,path.name,'invoice:local','active',stamp(),effective))
+            self.db.executemany('INSERT OR IGNORE INTO passages VALUES (?,?,?)',[(sid,a,t) for a,t in passages])
+            if self.db.execute('SELECT count(*) FROM passages WHERE source=?',(sid,)).fetchone()[0]!=len(passages): raise InputError('index integrity failure')
+            if supersedes is not None:
+                changed=self.db.execute("UPDATE sources SET status='superseded' WHERE id=? AND status='active' AND scope='invoice:local'",(supersedes,)).rowcount
+                if changed!=1: raise AccessError('previous source is no longer active')
+                self.db.execute('UPDATE sources SET refreshed=?,effective=? WHERE id=?',(stamp(),effective,sid))
+        return sid
+    def get(self,sid,scope='invoice:local'):
+        row=self.db.execute('SELECT status,scope,effective FROM sources WHERE id=?',(sid,)).fetchone()
+        if not row or row[:2]!=('active',scope): raise AccessError('source unavailable or outside scope')
+        if row[2] and date.fromisoformat(row[2])>datetime.now(timezone.utc).date(): raise AccessError('source not effective yet')
+        return dict(self.db.execute('SELECT anchor,text FROM passages WHERE source=? ORDER BY rowid',(sid,)))
+    def revoke(self,sid):
+        self.get(sid)
+        with self.db: self.db.execute("UPDATE sources SET status='revoked' WHERE id=? AND scope='invoice:local'",(sid,))

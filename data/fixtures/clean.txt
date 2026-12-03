@@ -1,0 +1,6 @@
+Invoice ID: DEMO-001
+Vendor: Example Supplier
+Amount: $125.00
+Due Date: 2027-01-15
+Items:
+WidgetA x 2
