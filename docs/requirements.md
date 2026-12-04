@@ -77,7 +77,7 @@ Baseline: December 2, 2026. Galatiq README screenshots and recruiter email suppl
 | P34 | S10 §6 show adding new source/tool without rewriting workflow | README extension instructions and parser map | Add test source and handler | P — five adapters and model substitute exercised; new generic tool requires extending scope contract |
 | P35 | S10 §6 only verified with actual output/test, specific commands for blockers | README and evaluation | Compare evidence with status | V documentation; remaining B/N clearly stated |
 
-The rows above are the 2 December 2026 V1 matrix. Phase 0 later reproduced the synthetic suite on Windows: 46 tests passed and the demo was 6/6. That reproduction does not verify live Grok or the original invoices. P08 and P33 remain blocked for those two items.
+The rows above are the 2 December 2026 V1 matrix. Phase 0 later reproduced the synthetic suite on Windows: 46 tests passed and the demo was 6/6. That reproduction does not verify live Grok or the original invoices. P08 and P33 remain blocked for those two items. Milestone A.1 later live-verified an isolated synthetic connectivity probe. That result is recorded in `docs/evidence/milestone_a1_live_summary.json`. It does not change these historical labels and does not live-verify invoice processing.
 
 ## Phase 1 status words
 
@@ -90,7 +90,7 @@ Corrections approved 3 December 2026. None of the behavioral corrections are imp
 | ID | Correction or milestone | Acceptance | Phase 1 status |
 |---|---|---|---|
 | M-A | Engineering instructions, environment record, reproducible pins, publication corrections | 46/46 tests, 6/6 demo, no behavior diff | implemented; Milestone A rerun passed 46 tests and 6/6 demo outcomes |
-| M-A1 | Synthetic nonsensitive connectivity check before behavioral work: authenticated access, grok-4.7 or a documented alternative, Responses API, structured outputs, custom function calling, matching call-id continuation, usage metadata | Provider metadata recorded, or a blocker recorded with no offline fallback | blocked until a separate authorization to make live calls |
+| M-A1 | Synthetic nonsensitive connectivity check before behavioral work: authenticated access, grok-4.7 or a documented alternative, Responses API, structured outputs, custom function calling, matching call-id continuation, usage metadata | Provider metadata recorded, or a blocker recorded with no offline fallback | live-verified on 4 December 2026 within this isolated synthetic connectivity scope. Operator-supplied summary: `docs/evidence/milestone_a1_live_summary.json`. Mocked tests in `tests/test_grok_connectivity.py` remain separate and are not that provider evidence. Milestone E remains separate |
 | M-B | Flexible extraction and retrieval with independent evidence checks | Unfamiliar layouts and misleading quotations hold or pass only with source support | planned |
 | M-C | Independent approval and verifier; application still owns mandatory policy | Model cannot loosen a mandatory reject; clean disagreement holds | planned |
 | M-D | Revisions, collision review, unique payments | Tests below, including concurrent attempts | planned |
@@ -118,7 +118,7 @@ These targets are project criteria, not Galatiq rubric weights. A zero in the cu
 | Required field evidence coverage for payable invoices | 100 percent | V1 payable fixtures cite field evidence. Phase 1 coverage rules are planned. |
 | Required file formats | five of five | TXT, PDF, CSV, JSON, XML on synthetic fixtures. |
 | Original assessment documents | twenty of twenty after authorization | Blocked. Zero of twenty evaluated. |
-| Live latency, token usage, and measurable cost | recorded and reported | Not run. |
+| Live latency, token usage, and measurable cost | recorded and reported | Recorded for the isolated connectivity probe on 4 December 2026: combined HTTP latency 3546.85 ms, 4246 input tokens, 154 output tokens, 4400 total tokens, token-based estimate $0.009416, provider-reported cost $0.004232 from 42320000 ticks. Combined HTTP latency is not end-to-end time. This is not a full workflow measurement, a zero-data-retention claim, or a verified spending cap. Mocked tests do not count. |
 
 ## Runbook for the implemented recovery
 

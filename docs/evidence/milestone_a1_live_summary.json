@@ -1,0 +1,73 @@
+{
+  "provenance": "operator-supplied live execution output summarized for publication",
+  "raw_api_response_included": false,
+  "publication_exclusions": [
+    "credentials",
+    "personal filesystem paths",
+    "account identifiers",
+    "raw provider response identifiers"
+  ],
+  "execution_date": "2026-12-04",
+  "scope": "isolated synthetic connectivity checkpoint",
+  "mode": "grok_live",
+  "evidence": "provider_response",
+  "live_provider_verified": true,
+  "status": "passed",
+  "exit_code": 0,
+  "requested_model": "grok-4.7",
+  "provider_returned_model": "grok-4.7",
+  "provider_returned_model_coverage": "all three inference responses",
+  "model_availability_confirmed": true,
+  "http_requests": {"completed": 4, "limit": 4},
+  "inference_requests": {"completed": 3, "limit": 3},
+  "inference_responses": {
+    "count": 3,
+    "http_status": 200,
+    "completion": "completed"
+  },
+  "checks": {
+    "structured_output": "passed",
+    "local_function_execution": "passed",
+    "function_call_continuation_identifiers_matched": true,
+    "final_independent_corroboration": true
+  },
+  "synthetic_inventory": {
+    "item": "WidgetA",
+    "stock": 15,
+    "source": "local synthetic lookup"
+  },
+  "original_assessment_documents_transmitted": false,
+  "full_invoice_workflow_live_verified": false,
+  "usage_accounting": "complete",
+  "zero_data_retention": false,
+  "zero_data_retention_note": "The recorded x-zero-data-retention header was false. This summary does not claim zero data retention.",
+  "latency_ms": {
+    "model_availability": "245.16",
+    "structured_output": "1271.02",
+    "function_request": "935.80",
+    "function_continuation": "1094.87",
+    "combined_http": "3546.85",
+    "unit": "milliseconds",
+    "combined_http_note": "Combined HTTP latency excludes request pacing and other local processing. It is not measured end-to-end execution time."
+  },
+  "token_usage": {
+    "input_tokens": 4246,
+    "output_tokens": 154,
+    "total_tokens": 4400
+  },
+  "cost": {
+    "token_based_estimated_cost_usd": "0.009416",
+    "token_based_estimate_label": "complete_estimate",
+    "provider_reported_cost_ticks": 42320000,
+    "provider_reported_inference_cost_usd": "0.004232",
+    "provider_cost_preferred_when_available": true,
+    "provider_versus_token_estimate": "Provider-reported cost was approximately 55.06% below the token-based estimate.",
+    "conversion": {
+      "documentation": "https://docs.grok.com/developers/cost-tracking",
+      "rule": "One USD equals 10000000000 cost ticks.",
+      "applied_as": "42320000 ticks / 10000000000 = 0.004232 USD"
+    },
+    "hard_monetary_spending_cap_verified": false
+  },
+  "remaining_limitation": "Transport failures may leave unknown usage for an attempted request. Address that during later runtime integration. The accepted connectivity script was not changed for this summary."
+}

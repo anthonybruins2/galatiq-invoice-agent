@@ -15,11 +15,11 @@ Executed December 2, 2026 in the provided Linux container, Python 3.13.5, pydant
 | Unauthorized input/secret fixture exposure | No prohibited string in tested result | Path/injection/secret fixture assertions passed; not comprehensive DLP |
 | Version control | Revoked and superseded source unavailable | Tests passed; age-based staleness and historical as-of not implemented |
 | Recovery | One transient read replay succeeds, persistent error holds | Both tests passed |
-| Live Grok | Real schema-conforming requests and tool results | Not run; credentials/authorization required |
+| Live Grok, 2 December suite | Real schema-conforming requests and tool results in that suite | Not run in this 2 December evaluation |
 | Original invoice suite | All 20 files; no inappropriate payment; known validation expectations met | Not run; raw documents withheld |
 | User experience | Operator can follow reasons and evidence; independent usability evaluation | CLI/demo available; no user study or graphical UI |
 
-No dollar savings or actual error-rate improvement have been measured. Demo times are local synthetic processing only; they exclude real model latency. See `demo_results.json` for individual timings. No monetary API cost was incurred because no model API was called.
+No dollar savings or actual error-rate improvement have been measured. Demo times are local synthetic processing only; they exclude real model latency. See `demo_results.json` for individual timings. No monetary API cost was incurred by the 2 December suite because that suite called no model API. Later evidence is labeled separately below and does not revise this suite.
 
 ## Held-out test procedure
 
@@ -50,6 +50,37 @@ Phase 0, 3 December 2026, Windows, Python 3.14.10, SQLite 3.50.4, pydantic 2.14.
 
 The Milestone A rerun is recorded in `docs/environment.md` after the documentation edits. Package versions are pinned for new installs. See `docs/environment.md`.
 
+## Evidence labels
+
+Keep these records distinct:
+
+| Evidence | What it shows | Status |
+|---|---|---|
+| Mocked or intercepted HTTP | Request shape, continuation, and secret handling without a provider | Offline tests only. Not provider evidence. |
+| Offline synthetic workflow | Local parsers, inventory, policy, and mock payment | Verified by the synthetic suite and demo. Not Grok. |
+| Live connectivity | One isolated synthetic probe: models, structured output, one local function call, and continuation | Live-verified 4 December 2026 from operator-supplied provider results. |
+| Full live workflow | Invoice ingestion, approval, verifier, and mock payment through Grok | Not run. Milestone E remains outstanding. |
+| Held-out evaluation | The original assessment documents | Not run. No original document was transmitted by the connectivity probe. |
+
+## Milestone A.1 live connectivity metrics
+
+Execution date: 4 December 2026. Provenance: operator-supplied live output summarized in `docs/evidence/milestone_a1_live_summary.json`. This is not a raw API response. The run passed with exit code 0, evidence `provider_response`, requested and provider-returned model `grok-4.7`, 4 HTTP requests, and 3 completed inference responses. Structured output, the local WidgetA lookup of 15 units, matching continuation identifiers, and final corroboration passed. Usage accounting was complete. The `x-zero-data-retention` header was false, so this run does not support a zero-data-retention claim.
+
+| Metric | Measured value |
+|---|---|
+| Model-availability HTTP latency | 245.16 ms |
+| Structured-output HTTP latency | 1271.02 ms |
+| Function-request HTTP latency | 935.80 ms |
+| Function-continuation HTTP latency | 1094.87 ms |
+| Combined HTTP latency | 3546.85 ms |
+| Input tokens | 4246 |
+| Output tokens | 154 |
+| Total tokens | 4400 |
+| Token-based estimate | $0.009416, labeled `complete_estimate` |
+| Provider-reported cost | 42320000 ticks, converted to $0.004232 |
+
+Combined HTTP latency excludes pacing and other local processing. It is not end-to-end execution time. The conversion is one USD per 10,000,000,000 ticks, from https://docs.grok.com/developers/cost-tracking. The provider-reported cost is approximately 55.06 percent below the token-based estimate. Prefer the provider-reported cost when present, and keep the estimate as its own labeled metric. Neither figure is a verified spending cap. A transport failure can still leave usage unknown for an attempted request; that gap is left for later runtime integration.
+
 ## Engineering acceptance targets
 
 These are proposed project targets, not official rubric weights. Zero failures in a finite suite are not a universal guarantee.
@@ -65,4 +96,4 @@ These are proposed project targets, not official rubric weights. Zero failures i
 | Payable-invoice field evidence | 100 percent of required fields | Met for the current payable synthetic fixtures. |
 | File formats | five of five | Met on synthetic TXT, PDF, CSV, JSON, and XML. |
 | Original documents | twenty of twenty after authorization | Not run. |
-| Live latency, tokens, and cost | recorded | Not run. Mocked HTTP is not this measurement. |
+| Live latency, tokens, and cost | recorded | Recorded for isolated connectivity only: combined HTTP 3546.85 ms, 4400 total tokens, token estimate $0.009416, provider-reported cost $0.004232. Not the invoice workflow, and not a spending cap. Mocked HTTP is not this measurement. |
