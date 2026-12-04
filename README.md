@@ -4,18 +4,18 @@ A locally executed, evidence-grounded multi-agent invoice processor. This is a w
 
 ## Quick start (Windows PowerShell)
 
-Python 3.10+ is required; the tested environment is recorded in `docs/evaluation.md`. Open this repository folder in a terminal.
+Python 3.10+ is required. The historical Linux evaluation is in `docs/evaluation.md`. The verified Windows environment is in `docs/environment.md`. Operating rules are in `AGENTS.md`. Open this repository folder in a terminal.
 
 ```powershell
 py -3 --version
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe demo.py
 .\.venv\Scripts\python.exe main.py --invoice_path=data/fixtures/clean.txt
 ```
 
-On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/python` instead. Install dependencies before disconnecting from the internet. The default `offline` mode needs no network. The demo uses a fresh temporary ledger; the regular CLI persists records under `runtime/` (ignored by Git).
+On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/python` instead. Install dependencies before disconnecting from the internet. `requirements.lock.txt` reproduces the verified Windows package set. `requirements.txt` lists the same direct packages at those pinned versions. The default `offline` mode needs no network. The demo uses a fresh temporary ledger. The regular CLI still persists records under `runtime/` because `config.example.json` says so. That folder is gitignored. Because this repository is stored in OneDrive, the recommended persistent directory for a later change is `%LOCALAPPDATA%\acme-invoice-agent\runtime`. Milestone A does not switch the default.
 
 ### Actual assessment files, after upload
 
@@ -94,7 +94,7 @@ Refresh verifies a new source can be parsed/indexed and independently checks sam
 
 ### Business policy and limits
 
-Inventory seed: WidgetA 15; WidgetB 10; GadgetX 5; FakeItem 0. Inventory is a read-only snapshot (no decrement). Reject unknown, zero-stock, insufficient inventory and nonpositive quantities; aggregate repeated item quantities. Amount must be finite positive USD with up to two decimal places; use Decimal. US numeric due date format is assumed. Over $10,000 holds for extra scrutiny (not unconditional rejection); exactly $10,000 follows ordinary policy. Vendor master, PO/receipt match, unit-price/tax reconciliation and genuine fraud determination are not available from supplied requirements. Invoice ID is globally unique in this demo; production should use trusted vendor ID plus invoice ID. Same ID with changed canonical data holds; same canonical data with an already-paid ID returns prior receipt. Two distinct aliases with different IDs are not automatically linked. No live bank endpoint exists.
+Inventory seed: WidgetA 15; WidgetB 10; GadgetX 5; FakeItem 0. Inventory is a read-only snapshot (no decrement). Reject unknown, zero-stock, insufficient inventory and nonpositive quantities; aggregate repeated item quantities. Amount must be finite positive USD with up to two decimal places; use Decimal. US numeric due date format is assumed. Over $10,000 holds for extra scrutiny (not unconditional rejection); exactly $10,000 follows ordinary policy. Vendor master, PO/receipt match, unit-price/tax reconciliation and genuine fraud determination are not available from supplied requirements. The V1 code treats the invoice id as globally unique. Same id with changed canonical data holds; same canonical data with an already-paid id returns the prior receipt. Two distinct aliases with different ids are not automatically linked. The approved Phase 1 design, not yet implemented, uses a vendor-scoped invoice identity, holds suspicious vendor or identifier similarities for review, and does not merge vendors or pay a second time on an uncertain match. No live bank endpoint exists.
 
 One correction for extraction, one approval/critique revision, one retry for a transient SQLite locked read, default maximum eight model requests, 3,500 output tokens/request, 24,000 evidence characters, 2 MB input, 30 s request socket timeout and 180 s workflow time budget checked at steps. These are bounded workload settings, not a guaranteed wall-clock or dollar cap. Model token usage/cost ticks are recorded when supplied; no actual live cost measured. No automatic retry of payments. Logs avoid raw prompts, API keys and opaque reasoning; CLI results and original evidence contain invoice data and should remain local. Regex secret/injection detection is only a defense-in-depth heuristic; not comprehensive DLP or prompt-injection protection. The strongest payment controls are the application policy and independent evidence checks.
 
@@ -106,7 +106,7 @@ Register another parser in `PARSERS` in `evidence.py` returning `(anchor,text)` 
 
 Case baseline: $2M/year manual-processing losses, 30% error rate, five-day delays. The prototype demonstrates plausible controls for reducing manual extraction, preventing incorrect/duplicate payments, and routing exceptions. It does **not** establish real savings, error rate reduction, or production throughput. In a pilot measure extraction accuracy, false approval/rejection, exception rate, duplicate preventions, touch time and end-to-end cycle time; compare like-for-like invoice cohorts, operating costs and implementation expenses. See `docs/evaluation.md` for measured synthetic outcomes and limitations.
 
-Before publishing: run tests on your machine, run the authorized live smoke test, run the actual 20 fixtures in a fresh ledger, inspect unexpected holds and false approvals, rerun regression, review repository for secrets/real data, and follow any assessment AI-assistance restrictions. Submit only your own public GitHub repository URL. This archive is not a GitHub repository and has not been published.
+Before publishing: run tests on your machine, run the authorized live smoke test, run the actual 20 fixtures in a fresh ledger, inspect unexpected holds and false approvals, rerun regression, review the repository for secrets and real data, and follow any assessment AI-assistance restrictions. Submit only your own public GitHub repository URL after explicit publication approval. This checkout is the Git repository `galatiq-invoice-agent` on branch `development`. Branch `main` and tag `v1.0-offline-baseline` remain at `af954ca`. Publication as an assessment submission has not been approved.
 
 ## Official technical references (reviewed December 2, 2026)
 

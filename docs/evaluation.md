@@ -37,4 +37,32 @@ No dollar savings or actual error-rate improvement have been measured. Demo time
 - Unique global invoice ID is an assumed case key; production requires trusted vendor identity and concurrency/transactional audit controls. Revised invoices remain held even after source refresh. Restart reprocesses from ingestion; there is no persisted step checkpoint for human repair.
 - Model budgets cap calls/output and use socket timeout plus step checks; no hard spend limit, throughput/load proof, or guaranteed deadline. Sequential batch avoids unnecessary concurrency and SQLite race exposure. Unknown errors fail closed where handled; disk-full/log-write failure and database corruption require further testing.
 - Regex-based injection/secret detection is heuristic. Test results cannot guarantee no leaks or unsupported claims on unseen documents. Local audit/CLI exports require access controls and operator review before sharing.
-- No public repository has been created and employer-specific data/AI assistance permissions have not been independently established. Source archive is for candidate review and testing, not automatic submission.
+- The 2 December 2026 write-up predates publication. This checkout now has remote `origin` for `galatiq-invoice-agent`; `development`, `main`, and `v1.0-offline-baseline` were at `af954ca` when Milestone A started. Assessment submission still requires explicit approval. Employer-specific data and AI-assistance permissions have not been independently established.
+
+## Windows reproduction
+
+Do not replace the Linux section above or edit `test_output.txt`, `demo_output.txt`, or `demo_results.json`.
+
+Phase 0, 3 December 2026, Windows, Python 3.14.10, SQLite 3.50.4, pydantic 2.14.4, pypdf 6.21.4, defusedxml 0.7.1, pytest 9.2.0:
+
+- `pytest -q`: 46 passed in 7.13s, exit 0.
+- `demo.py`: 6/6, exit 0. Dispositions were `paid_mock` for clean.txt, clean.csv, clean.xml, and clean.pdf; `rejected` with `stock_mismatch` for mismatch.json; `duplicate` for the second clean.txt.
+
+The Milestone A rerun is recorded in `docs/environment.md` after the documentation edits. Package versions are pinned for new installs. See `docs/environment.md`.
+
+## Engineering acceptance targets
+
+These are proposed project targets, not official rubric weights. Zero failures in a finite suite are not a universal guarantee.
+
+| Target | Criterion | Milestone A observation |
+|---|---|---|
+| Critical regression | 100 percent passing | Phase 0 met 46/46. Rerun recorded with Milestone A. |
+| Incorrect mock payments on known negative tests | zero | Met by the current assertions. |
+| Duplicate mock payments in tested scenarios | zero | Met for the current sequential tests. Concurrent coverage is not implemented yet. |
+| Unauthorized tool executions in tested scenarios | zero | Met by the current permission tests. |
+| Unauthorized evidence disclosures in tested scenarios | zero | Met for the current path and secret-string fixtures. Not comprehensive DLP. |
+| Unsupported verified material claims | zero in evaluated outputs | Met for the current false-extraction and locator tests. |
+| Payable-invoice field evidence | 100 percent of required fields | Met for the current payable synthetic fixtures. |
+| File formats | five of five | Met on synthetic TXT, PDF, CSV, JSON, and XML. |
+| Original documents | twenty of twenty after authorization | Not run. |
+| Live latency, tokens, and cost | recorded | Not run. Mocked HTTP is not this measurement. |

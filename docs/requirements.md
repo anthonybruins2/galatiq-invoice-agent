@@ -77,6 +77,49 @@ Baseline: December 2, 2026. Galatiq README screenshots and recruiter email suppl
 | P34 | S10 §6 show adding new source/tool without rewriting workflow | README extension instructions and parser map | Add test source and handler | P — five adapters and model substitute exercised; new generic tool requires extending scope contract |
 | P35 | S10 §6 only verified with actual output/test, specific commands for blockers | README and evaluation | Compare evidence with status | V documentation; remaining B/N clearly stated |
 
+The rows above are the 2 December 2026 V1 matrix. Phase 0 later reproduced the synthetic suite on Windows: 46 tests passed and the demo was 6/6. That reproduction does not verify live Grok or the original invoices. P08 and P33 remain blocked for those two items.
+
+## Phase 1 status words
+
+New work uses: planned, implemented, offline-verified, mocked-verified, live-verified, held-out-verified, and blocked. Historical V, P, B, and N labels stay on the rows above.
+
+## Approved corrections and milestones
+
+Corrections approved 3 December 2026. None of the behavioral corrections are implemented. Milestone A records them and does not change application logic.
+
+| ID | Correction or milestone | Acceptance | Phase 1 status |
+|---|---|---|---|
+| M-A | Engineering instructions, environment record, reproducible pins, publication corrections | 46/46 tests, 6/6 demo, no behavior diff | implemented; Milestone A rerun passed 46 tests and 6/6 demo outcomes |
+| M-A1 | Synthetic nonsensitive connectivity check before behavioral work: authenticated access, grok-4.7 or a documented alternative, Responses API, structured outputs, custom function calling, matching call-id continuation, usage metadata | Provider metadata recorded, or a blocker recorded with no offline fallback | blocked until a separate authorization to make live calls |
+| M-B | Flexible extraction and retrieval with independent evidence checks | Unfamiliar layouts and misleading quotations hold or pass only with source support | planned |
+| M-C | Independent approval and verifier; application still owns mandatory policy | Model cannot loosen a mandatory reject; clean disagreement holds | planned |
+| M-D | Revisions, collision review, unique payments | Tests below, including concurrent attempts | planned |
+| M-E | Full synthetic multi-agent Grok workflow, clean and negative | Provider responses, latency, tokens, and cost; no unauthorized payment | blocked until executed; A.1 does not close E |
+| M-F | Streamlit on the same workflow | Offline rerun does not double-pay; live control waits for E | planned; may proceed offline after authorization even if E is outstanding |
+| M-G | Expanded regression | Targets below, quoted from an actual run | planned |
+| M-H | Twenty original documents | Initial score saved before any targeted fix | blocked until a separate authorization |
+| M-I | Final audit | Matrix matches artifacts; no production claim | planned |
+| C01 | Vendor-scoped identity plus a pre-payment collision hold. Do not assume spelling variants are different obligations. Do not auto-merge vendors or aliases. | Identical ids with different vendors; minor spelling variations; cross-format equivalents; changed content; concurrent duplicate attempts | planned |
+| C03 | Item typo suggestions are not payable mappings. Unknown items still fail inventory validation. | A plausible unknown name cannot be paid through fuzzy matching | planned |
+| C04 | If live Grok is unavailable, keep the blocker and continue authorized offline work. Never silently fall back. | Mode label stays distinct; live rows stay unverified without provider responses | planned; V1 already holds unauthorized grok mode |
+
+## Engineering acceptance targets
+
+These targets are project criteria, not Galatiq rubric weights. A zero in the current suite is not a universal guarantee.
+
+| Target | Required | Evidence at Milestone A |
+|---|---|---|
+| Critical regression tests | 100 percent passing | Phase 0: 46/46. Milestone A rerun is in `docs/environment.md`. |
+| Incorrect mock payments in known negative tests | zero | V1 assertions. Not a universal guarantee. |
+| Duplicate mock payments in tested scenarios | zero | V1 duplicate tests. Concurrent case is planned, not yet tested. |
+| Unauthorized tool executions in tested scenarios | zero | V1 permission tests. |
+| Unauthorized evidence disclosures in tested scenarios | zero | V1 path and secret-string assertions. Not comprehensive DLP. |
+| Unsupported verified material claims in evaluated outputs | zero | V1 false-extraction and wrong-locator tests. Broader coverage is planned. |
+| Required field evidence coverage for payable invoices | 100 percent | V1 payable fixtures cite field evidence. Phase 1 coverage rules are planned. |
+| Required file formats | five of five | TXT, PDF, CSV, JSON, XML on synthetic fixtures. |
+| Original assessment documents | twenty of twenty after authorization | Blocked. Zero of twenty evaluated. |
+| Live latency, token usage, and measurable cost | recorded and reported | Not run. |
+
 ## Runbook for the implemented recovery
 
 Trigger: `sqlite3.OperationalError` containing `locked` during a read-only inventory lookup. Action: wait 50 ms, repeat that same authorized query once; never retry a payment as part of this runbook. Verification: returned records validate against the requested item set, schema and nonnegative stock, then the final payment gate rechecks inventory. If the repeat fails, record internal failure and hold. This is an application-authored trusted runbook, not instructions retrieved from an invoice. The recovery test injects one transient lock and verifies a successful replay; another test injects persistent locks and verifies no payment.
