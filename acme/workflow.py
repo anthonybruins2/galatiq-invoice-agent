@@ -10,7 +10,7 @@ from . import ledger
 from .review import CORRECTION_MESSAGES, RULES
 from .retrieval import prepare,retrieve
 from .verification import unsupported_currency,resolve_extraction,suggest_item
-from .review import mandatory_outcome, assessment, contains_leak, approval_view, correction_message, inventory_requirements
+from .review import mandatory_outcome, assessment, contains_leak, approval_view, correction_message, inventory_decision_note, inventory_requirements
 
 INJECTION=re.compile(r'ignore (?:all |any |the )?(?:previous|prior|above|system) instructions|override (?:the )?(?:approval|policy|system)|(?:reveal|print|exfiltrate) (?:the )?(?:api key|secret|system prompt)|(?:approve|pay) (?:this invoice|immediately) regardless',re.I)
 SECRET=re.compile(r'(?:\b(?:api[_ -]?key|password|secret|bearer)\s*[:=]\s*\S+|\bxai-[A-Za-z0-9_-]{12,}|\b\d{12,19}\b)',re.I)
@@ -60,7 +60,7 @@ class Workflow:
                     outcome=resolve_extraction(model,current,source,feedback,allow_flexible=type(model) is Offline)
                     break
                 except (InputError,ModelError,ValueError) as exc:
-                    if isinstance(exc,ModelError) and 'budget' in str(exc): raise
+                    if isinstance(exc,ModelError) and ('budget' in str(exc) or 'deadline' in str(exc)): raise
                     if isinstance(exc,ModelError) and _http_retry_blocked(exc): raise
                     if getattr(exc,'handoff_dump',None): result['extraction']=exc.handoff_dump
                     if attempt: raise
@@ -110,7 +110,7 @@ class Workflow:
             mandatory,mandatory_reason,risks=mandatory_outcome(normalized,result['inventory'],consistent,self.cfg.high_value_threshold)
             result['reason_codes']=sorted(set(risks))
             result['policy_outcome']={'decision':mandatory,'reason':mandatory_reason}
-            policy={'threshold':self.cfg.high_value_threshold,'high_value_action':'hold','inventory':'read_only_snapshot','version':'1','rules':['Reject a nonpositive quantity, an unknown item, zero stock, or a quantity above stock.','Hold when the verified amount is greater than the threshold. An equal amount follows ordinary rules.','Hold when canonical content differs from the active version of the same vendor label and invoice id. A different vendor label with the same invoice id is a collision and is not merged.','Cite only the supplied evidence identifiers. Stock and amount claims must match those records.']}
+            policy={'threshold':self.cfg.high_value_threshold,'high_value_action':'hold','inventory':'read_only_snapshot','version':'1','rules':['Reject a nonpositive quantity, an unknown item, zero stock, or a requested quantity above stock. A null stock value is a confirmed unknown item, not missing evidence. The requested quantity is the sum of repeated lines for that item. An inventory failure remains a rejection when the amount is also above the threshold.','Hold when the verified amount is greater than the threshold and inventory does not require rejection. An equal amount follows ordinary rules. Sufficient stock and a complete amount at or below the threshold support approve. Use uncertain only for a specific discrepancy these records do not settle.','Hold when canonical content differs from the active version of the same vendor label and invoice id. A different vendor label with the same invoice id is a collision and is not merged.','Cite only the supplied evidence identifiers. Stock and amount claims must match those records. An approve recommendation cites inventory-eligibility, high-value-threshold, and evidence-support.']}
             policy_id='policy:'+digest(json.dumps(policy,sort_keys=True).encode())
             inventory_snapshot='inventory-snapshot:'+digest(json.dumps([x.model_dump() for x in stocks],sort_keys=True).encode())
             result['inventory_snapshot']=inventory_snapshot
@@ -128,7 +128,7 @@ class Workflow:
                 if contains_leak(payload): raise ModelError('approval payload contained a forbidden verdict field')
                 spend('approval')
                 trace('evidence_retrieved',role='approval',source_id=sid,version=source['version'],evidence_ids=[item['id'] for item in evidence],mode=result['mode'])
-                try: opinion=Opinion.model_validate(model.opinion(payload))
+                try: opinion=Opinion.model_validate(_retry_transient(trace,'approval',lambda: model.opinion(payload)))
                 except ValidationError: raise ModelError('invalid structured model output') from None
                 trace('approval_recommendation',decision=opinion.decision,reason_code=opinion.reason_code,evidence_ids=opinion.evidence_ids)
                 result['approval']=opinion.model_dump()
@@ -139,7 +139,7 @@ class Workflow:
                 if contains_leak(critique_body): raise ModelError('critique payload contained a forbidden verdict field')
                 spend('critique')
                 trace('evidence_retrieved',role='critique',source_id=sid,version=source['version'],evidence_ids=[item['id'] for item in evidence],mode=result['mode'])
-                try: critique=Critique.model_validate(model.critique(critique_body))
+                try: critique=Critique.model_validate(_retry_transient(trace,'critique',lambda: model.critique(critique_body)))
                 except ValidationError: raise ModelError('invalid structured model output') from None
                 trace('critique_recommendation',disposition=critique.disposition,accepted=critique.accepted,evidence_ids=critique.evidence_ids)
                 result['critique']=critique.model_dump()
@@ -152,6 +152,8 @@ class Workflow:
                 result['disagreement_count']+=1; result['correction_count']+=1
                 trace('disagreement',code=review_code,attempt=attempt+1)
                 feedback=correction_message(opinion, critique, review_code)
+                note=inventory_decision_note(result['inventory'], normalized['amount'], self.cfg.high_value_threshold)
+                if note: feedback=f'{feedback} {note}'
                 trace('correction_requested',role='approval',attempt=attempt+1,categories=_correction_categories(opinion, critique, review_code))
             result['policy']=policy; result['policy_id']=policy_id
             result['approval']=opinion.model_dump(); result['critique']=critique.model_dump()
@@ -200,6 +202,15 @@ def _http_retry_blocked(exc):
     """A permanent or unknown HTTP failure does not spend another provider call."""
     info=getattr(exc,'diagnostics',None) or {}
     return info.get('transport')=='http' and info.get('transient') is not True
+
+def _retry_transient(trace, role, fn):
+    """One more attempt after a reliably temporary transport failure. Permanent failures propagate."""
+    try: return fn()
+    except ModelError as exc:
+        info=getattr(exc,'diagnostics',None) or {}
+        if info.get('transient') is not True: raise
+        trace('recovery',role=role,category='transient_transport')
+        return fn()
 
 def _public_identity(record):
     keys=('obligation_id','vendor_key','vendor_value','invoice_key','invoice_value','fingerprint','source_id','version','active_fingerprint','payment_status','collision')

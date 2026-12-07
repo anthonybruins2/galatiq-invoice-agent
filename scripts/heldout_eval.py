@@ -471,7 +471,7 @@ def write_evaluation(directory, key_path, runtime, label='offline-evaluation'):
     (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
     return record
 
-def write_live_evaluation(directory, key_path, runtime, authorize=False, model_factory=None):
+def write_live_evaluation(directory, key_path, runtime, authorize=False, model_factory=None, label='live-evaluation'):
     """Opt-in live scoring. The frozen key is applied only after each workflow result returns."""
     if authorize is not True:
         raise SystemExit('Live evaluation is disabled. Re-run with --authorize-live-transmission only after a separate approval to send the public assessment documents. No invoice was processed.')
@@ -482,11 +482,11 @@ def write_live_evaluation(directory, key_path, runtime, authorize=False, model_f
     output.mkdir(parents=True, exist_ok=True)
     metrics=summarize(records, key)
     payments=ledger_rows(runtime)
-    record={'evaluation_label':'live-evaluation','held_out_unseen':False,'git_revision':git_revision(Path(__file__).resolve().parents[1]),'source_state':source_state(Path(__file__).resolve().parents[1]),'harness_sha256':sha256(Path(__file__).resolve()),'created':datetime.now(timezone.utc).isoformat(),
+    record={'evaluation_label':label,'held_out_unseen':False,'git_revision':git_revision(Path(__file__).resolve().parents[1]),'source_state':source_state(Path(__file__).resolve().parents[1]),'harness_sha256':sha256(Path(__file__).resolve()),'created':datetime.now(timezone.utc).isoformat(),
             'dataset_manifest':dataset_manifest(directory),'key_path':str(Path(key_path).resolve()),'key_sha256':sha256(key_path),'key_id':key.get('key_id'),
             'processing_order':[item['filename'] for item in records],'mode':'grok_live','inventory_seed':SEED,
             'config':cfg.model_dump(),'metrics':metrics,'provider':aggregate_provider(records),'duplicate_receipts':duplicate_receipts(records),'ledger':payments,
-            'limitations':['The frozen key is scored locally after the workflow returns. It is not sent to the provider.','A missing provider token, latency, or cost meter stays null.','Rejected and held amounts are not savings.','This command transmits invoice text only when --authorize-live-transmission is present.']}
+            'limitations':['The frozen key is scored locally after the workflow returns. It is not sent to the provider.','A missing provider token, latency, or cost meter stays null.','Provider metering is incomplete when an unsuccessful request has no usage record.','Rejected and held amounts are not savings.','This command transmits invoice text only when --authorize-live-transmission is present.','This is not an unseen held-out evaluation and it is not a production measurement.']}
     (output/'evaluation_record.json').write_text(json.dumps(record, indent=2, default=str), encoding='utf-8')
     (output/'invoice_results.json').write_text(json.dumps(records, indent=2, default=str), encoding='utf-8')
     (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
@@ -494,7 +494,7 @@ def write_live_evaluation(directory, key_path, runtime, authorize=False, model_f
 
 def _summary_text(record):
     metrics=record['metrics']
-    lines=['# Held-out offline evaluation','',f"Git revision: {record['git_revision']}",f"Key: {record['key_id']} ({record['key_sha256']})",f"Mode: {record['mode']}",'', '## Coverage', f"Attempted {metrics['documents_attempted']} of {metrics['documents_expected']} expected documents.", f"Application failures: {metrics['application_failures']}. Held results: {metrics['held']}.", f"Named obligations: {metrics['unique_obligations_named_by_key']}. Documents without an obligation id: {metrics['documents_not_grouped']}.", f"Disposition ground truth: {metrics['ground_truth_disposition_coverage']['numerator']} of {metrics['ground_truth_disposition_coverage']['denominator']}. Unknown dispositions: {metrics['unknown_dispositions']}.", '', '## Rates']
+    lines=[f"# Evaluation ({record.get('mode') or 'unspecified'}, {record.get('evaluation_label') or 'unlabeled'})",'',f"Git revision: {record['git_revision']}",f"Key: {record['key_id']} ({record['key_sha256']})",f"Mode: {record['mode']}",f"Label: {record.get('evaluation_label') or 'unlabeled'}",'', '## Coverage', f"Attempted {metrics['documents_attempted']} of {metrics['documents_expected']} expected documents.", f"Application failures: {metrics['application_failures']}. Held results: {metrics['held']}.", f"Named obligations: {metrics['unique_obligations_named_by_key']}. Documents without an obligation id: {metrics['documents_not_grouped']}.", f"Disposition ground truth: {metrics['ground_truth_disposition_coverage']['numerator']} of {metrics['ground_truth_disposition_coverage']['denominator']}. Unknown dispositions: {metrics['unknown_dispositions']}.", '', '## Rates']
     for label,score in (('Disposition',metrics['disposition_accuracy']),('Material fields',metrics['material_field_accuracy']),('Evidence coverage',metrics['evidence_coverage']),('Inventory validation',metrics['inventory_validation_accuracy']),('Payments',metrics['correct_payments']),('Rejections',metrics['correct_rejections']),('Holds',metrics['correct_holds']),('Duplicates',metrics['correct_duplicates'])):
         lines.append(f"{label}: {score['numerator']} / {score['denominator']}")
     time=metrics['application_time_ms']
@@ -515,6 +515,7 @@ def main(argv=None):
     evaluate.add_argument('--invoice-dir', required=True); evaluate.add_argument('--key', required=True); evaluate.add_argument('--runtime', required=True); evaluate.add_argument('--label', default='offline-evaluation')
     live=commands.add_parser('evaluate-live')
     live.add_argument('--invoice-dir', required=True); live.add_argument('--key', required=True); live.add_argument('--runtime', required=True)
+    live.add_argument('--label', default='live-evaluation')
     live.add_argument('--authorize-live-transmission', action='store_true')
     args=parser.parse_args(argv)
     if args.command=='manifest':
@@ -524,7 +525,7 @@ def main(argv=None):
     elif args.command=='evaluate':
         write_evaluation(args.invoice_dir, args.key, args.runtime, args.label)
     else:
-        write_live_evaluation(args.invoice_dir, args.key, args.runtime, authorize=args.authorize_live_transmission)
+        write_live_evaluation(args.invoice_dir, args.key, args.runtime, authorize=args.authorize_live_transmission, label=args.label)
     return 0
 
 if __name__=='__main__': raise SystemExit(main())

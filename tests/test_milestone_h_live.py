@@ -76,6 +76,7 @@ def test_authorized_live_entry_uses_grok_records_meters_and_keeps_the_key_local(
     assert record['provider']['measurement']=='complete'
     assert record['provider']['token_price_estimate']=='unavailable'
     assert record['ledger'] and record['metrics']['application_time_ms']['count']==2
+    assert (tmp_path/'runtime'/'evaluation'/'summary.md').read_text(encoding='utf-8').startswith('# Evaluation (grok_live, live-evaluation)\n')
     assert 'FROZEN-KEY-MARKER' not in json.dumps(requests)
 
 def test_incomplete_provider_meters_stay_null_and_the_next_document_still_runs(tmp_path, monkeypatch):
@@ -94,8 +95,10 @@ def test_incomplete_provider_meters_stay_null_and_the_next_document_still_runs(t
             raise TimeoutError('synthetic provider timeout')
         return {'id':'fake','status':'completed','output':[{'type':'message','content':[{'type':'output_text','text':'{}'}]}],'usage':{}}
     live_cfg=Config(allow_external_evidence=True, invoice_root=str(invoice), runtime_dir=str(tmp_path/'runtime'))
-    record=module.write_live_evaluation(invoice, key, tmp_path/'runtime', authorize=True, model_factory=lambda trace: Grok(live_cfg, trace, transport=transport))
+    record=module.write_live_evaluation(invoice, key, tmp_path/'runtime', authorize=True, label='post-evaluation-corrective', model_factory=lambda trace: Grok(live_cfg, trace, transport=transport))
     results=json.loads((tmp_path/'runtime'/'evaluation'/'invoice_results.json').read_text(encoding='utf-8'))
+    assert record['evaluation_label']=='post-evaluation-corrective'
+    assert (tmp_path/'runtime'/'evaluation'/'summary.md').read_text(encoding='utf-8').startswith('# Evaluation (grok_live, post-evaluation-corrective)\n')
     assert [row['filename'] for row in results]==['a.txt','b.txt']
     assert results[0]['mode']=='grok_live' and results[0]['status']=='held'
     assert 'offline_mock' not in {row['mode'] for row in results}

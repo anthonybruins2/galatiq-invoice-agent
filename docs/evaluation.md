@@ -451,6 +451,86 @@ These limits stay in force:
 - The corrective evaluation uses previously inspected documents and is not an unseen held-out evaluation.
 - No rejected or held amount is claimed as realized savings.
 
+## Milestone H.5 first live evaluation
+
+The first complete original-data live run used runtime `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-live-20261207-092222-102`. The application checkpoint was `2b563820ecde509d0b748b790331892d2148651c`. The corrected application checkpoint under test was `b408a79e15ea1bca7c42abbd6eb5f40df6f51d02`. The harness SHA-256 was `aca7b78fe17c41e00e11847471157930d57528e6bdcf7e7bba92e130121822da`. The frozen key SHA-256 remains `f511770a97378ef05399e8de635a0d736225ee7dd930feceb92cf1b2b056d5b7`.
+
+Preserved artifact SHA-256 values, calculated independently from those files:
+
+| Artifact | SHA-256 |
+|---|---|
+| `evaluation_record.json` | `23e9d67690bb7973252f1a1d2779a6eb9a4d0e90f300e5f4b60ec4d024507a50` |
+| `invoice_results.json` | `1ca1845aac66749b7ea16db34af48f8bfc9da3e096f135ee4e4dd55a6d0dfaa4` |
+| `summary.md` | `0eb00b178b07b712fca20a58345a4811483c15aaf916caf730273457f92ae1de` |
+
+The preserved summary heading says "Held-out offline evaluation" while the record mode is `grok_live`. That file is unchanged. Future summaries name the execution mode and evaluation label.
+
+This was a live Grok run of documents that had already been inspected. It is not an unseen held-out evaluation and it is not a production measurement. No rejected or held amount is savings.
+
+| Result | Value |
+|---|---|
+| Documents attempted | 20/20 |
+| Correct financial dispositions | 12/20 (60%) |
+| Extraction completion | 15/20 |
+| Material field groups | 75/97 |
+| Populated material field groups | 75/75 |
+| Recorded evidence | 156/158 |
+| Payable evidence | 32/32 |
+| Inventory validation | 15/19 |
+| Inventory validation reached | 15/15 correct |
+| Correct payment dispositions | 4/7 |
+| Correct rejections | 3/7 |
+| Matching hold dispositions | 4/4 |
+| Correct duplicates | 1/2 |
+| Unexpected holds, including expected duplicates | 8 |
+| Incorrect simulated payments | 0 |
+| Additional duplicate payments | 0 |
+| Correct payment amounts among actual payments | 4/4 |
+| Actual ledger | $12,640.00 |
+| Expected ledger | $36,300.00 |
+| Unprocessed expected obligations | $23,660.00 |
+| Named obligation reconciliation | 12/15 |
+| Approval and critique agreement | 11/13 |
+| Review corrections | 11 |
+| Extraction repeats | 2 |
+| Workflow model calls | 101 |
+| Provider responses | 97 |
+| Provider failure events | 3 |
+| Input tokens | 237738 |
+| Output tokens | 68501 |
+| Total tokens | 306239 |
+| Recorded provider cost | $0.684498 |
+| Provider measurement | incomplete |
+| Total application time | 1412175.9 ms |
+| Mean / median / p90 / maximum | 70608.795 ms / 26434.835 ms / 103381.754 ms / 732509.82 ms |
+
+The correct simulated payments were INV-1001, INV-1004, INV-1006, and INV-1011. The INV-1011 TXT duplicate returned the original receipt. Provider metering is incomplete because unsuccessful requests did not return usage. The original metric denominators are unchanged.
+
+The four agent-review misses were not one defect. Invoice 1007 had matching reject decisions and matching stock claims, but the critique carried a discrepancy that the assessment treated as disagreement, so the mandatory stock rejection never became the status. Invoice 1008 established unknown items, while both agents returned a generic hold and the same disagreement check blocked the mandatory rejection. Invoice 1010 had verified evidence and sufficient aggregated stock, while both agents finished on generic uncertainty. Invoice 1012 TXT had a hold from approval and an approve from critique that did not cite the required payment rules. The 1012 PDF critique timed out before payment, so its TXT representation had no prior receipt to return.
+
+Three provider attempts failed before a disposition. The 1012 PDF critique raised `TimeoutError` after six provider responses. The 1013 PDF approval response was recorded at 725356 ms, past the 30-second request timeout and the 180-second workflow deadline, and the run then stopped. The 1015 CSV and 1016 JSON runs raised `URLError` on the first extraction request. The preserved 1016 workflow run id is `cff0c2c0c86f48dba1c2862bd9acad77`. Those URL errors did not include an HTTP status, and this record does not assign them a network cause.
+
+## Milestone H.6 local corrective check
+
+After the review and deadline corrections, a new offline run used runtime `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-h6-offline-20261207-113235`, label `post-evaluation-corrective`, and the same frozen key. The previous corrective runtime `milestone-h-post-20261207-035500-001` was not reused. The summary heading is `Evaluation (offline_mock, post-evaluation-corrective)`.
+
+| Result | Value |
+|---|---|
+| Financial dispositions | 20/20 |
+| New simulated payments | 7/7, totaling $36,300.00 |
+| Rejections | 7/7 |
+| Holds | 4/4 |
+| Duplicate receipts | 2/2 |
+| Incorrect simulated payments | 0 |
+| Material field groups | 85/97 |
+| Recorded evidence | 176/178 |
+| Inventory validation | 17/19, with 17 correct and 2 not reached |
+| Application time | 758.14 ms total, mean 37.907 ms |
+
+The seven payments are inv-1001 $5,000.00, inv-1004 $1,890.00, inv-1006 $2,750.00, inv-1010 $7,185.00, inv-1011 $3,000.00, inv 1012 $9,975.00, and inv-1015 $6,500.00. This is the same offline acceptance as the prior corrective run. It is not a new live result. The suite at this checkpoint is 241 passing tests, including the previous 230 assertions. The six-case demonstration remained 6/6.
+
+A provider socket read that has already started cannot be canceled. After the configured wait, the application ignores a late result. That result cannot update the completed workflow, start another model call, or create a simulated payment.
+
 ## Milestone A.1 live connectivity metrics
 
 Execution date: 4 December 2026. Provenance: operator-supplied live output summarized in `docs/evidence/milestone_a1_live_summary.json`. This is not a raw API response. The run passed with exit code 0, evidence `provider_response`, requested and provider-returned model `grok-4.7`, 4 HTTP requests, and 3 completed inference responses. Structured output, the local WidgetA lookup of 15 units, matching continuation identifiers, and final corroboration passed. Usage accounting was complete. The `x-zero-data-retention` header was false, so this run does not support a zero-data-retention claim.

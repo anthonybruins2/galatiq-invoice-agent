@@ -36,6 +36,14 @@ $runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-l
 
 Set `XAI_API_KEY` in that terminal before the command. Do not print the key. Do not reuse an earlier runtime. Provider token totals, latency, and cost stay null when a returned meter is missing. Cost that is present is provider-reported ticks divided by 10,000,000,000. No token-price estimate is added.
 
+The first live run used `milestone-h-live-20261207-092222-102` and is preserved. A later corrective live run needs a new runtime, the same frozen key, and the label `post-evaluation-corrective`. Do not start it until that transmission is separately authorized:
+
+```powershell
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-live-corrective-$stamp"
+.\.venv\Scripts\python.exe scripts\heldout_eval.py evaluate-live --invoice-dir data\invoices --key (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review-FROZEN.json') --runtime $runtime --label post-evaluation-corrective --authorize-live-transmission
+```
+
 
 Do not run this plan until the operator authorizes it. Do not send the original files to a provider in the first run. Do not modify the files. Do not add a test or branch that names an original invoice id or its expected disposition.
 

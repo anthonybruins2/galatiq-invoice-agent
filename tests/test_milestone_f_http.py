@@ -42,8 +42,12 @@ def test_classifier_keeps_status_and_drops_secrets():
     assert billing['status_code']==402 and billing['category']=='billing' and billing['transient'] is False
     assert billing['request_id']=='bill-1'
     assert 'Bearer' not in json.dumps(billing) and 'private-body' not in json.dumps(billing)
-    unknown=classify_transport_error(TimeoutError('timed out'))
-    assert unknown['category']=='unknown' and unknown['transient'] is None and 'status_code' not in unknown
+    timed=classify_transport_error(TimeoutError('timed out'))
+    assert timed['category']=='provider_unavailable' and timed['transient'] is True and 'status_code' not in timed
+    from urllib.error import URLError
+    unspecified=classify_transport_error(URLError('unspecified'))
+    assert unspecified['category']=='unknown' and unspecified['transient'] is None and unspecified['reason_type']=='str'
+    assert 'unspecified' not in json.dumps(unspecified)
     unclassified=failure_explanation({'category':'unknown','status_code':418,'transient':None})
     assert 'HTTP 418' in unclassified and 'was not available' not in unclassified and 'rate limit' not in unclassified.lower()
 
@@ -80,20 +84,21 @@ def test_transient_http_failure_uses_only_the_existing_extraction_repeat(tmp_pat
     assert rows['Extraction retry']['progress']=='completed'
     assert rows['Review correction']['progress']=='not_reached'
 
-def test_unknown_transport_failure_is_not_given_a_cause(tmp_path, monkeypatch):
+def test_timeout_uses_one_extraction_repeat_without_an_invented_cause(tmp_path, monkeypatch):
     calls={'n':0}
     def transport(body, timeout):
         calls['n']+=1
         raise TimeoutError('no status')
     result=_run(tmp_path, monkeypatch, transport)
-    assert calls['n']==1
-    assert result['provider_failure']['category']=='unknown'
+    assert calls['n']==2
+    assert result['provider_failure']['category']=='provider_unavailable'
+    assert result['provider_failure']['transient'] is True
     assert 'status_code' not in result['provider_failure']
     text=failure_explanation(result['provider_failure']).lower()
-    assert 'not known' in text
-    for claimed in ('rate limit','billing','credential','invalid'):
+    for claimed in ('rate limit','billing','credential','invalid','dns'):
         assert claimed not in text
-    assert result['status']=='held' and result['payment'] is None
+    assert 'Offline mode was not substituted.' in failure_explanation(result['provider_failure'])
+    assert result['mode']=='grok_live' and result['status']=='held' and result['payment'] is None
 
 def test_generic_model_error_still_uses_one_extraction_repeat(tmp_path):
     calls={'n':0}

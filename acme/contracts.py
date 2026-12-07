@@ -57,25 +57,25 @@ class StockClaim(Strict):
     requested: int
 
 class Opinion(Strict):
-    decision: Literal['approve','hold','reject']
-    evidence_ids: list[str]
-    reason_code: Literal['all_checks_pass','validation_failed','high_value_review','insufficient_evidence','uncertain']
+    decision: Literal['approve','hold','reject'] = Field(description='approve when every supplied row has stock at least the aggregated requested quantity and the amount is not above the threshold; reject a confirmed inventory failure; hold an amount above the threshold or a named discrepancy')
+    evidence_ids: list[str] = Field(description='Identifiers copied from the supplied evidence catalog')
+    reason_code: Literal['all_checks_pass','validation_failed','high_value_review','insufficient_evidence','uncertain'] = Field(description='all_checks_pass with approve; validation_failed for unknown, zero, or insufficient stock; high_value_review for an amount above the threshold; insufficient_evidence when a required record is absent; uncertain only with a named discrepancy')
     rationale: str = ''
-    rule_refs: list[str] = []
-    risks: list[str] = []
-    unresolved: list[str] = []
-    stock_claims: list[StockClaim] = []
-    amount_claim: str | None = None
+    rule_refs: list[str] = Field(default_factory=list, description='For approve, include inventory-eligibility, high-value-threshold, and evidence-support')
+    risks: list[str] = Field(default_factory=list, description='Empty when approving. Use unknown_item, zero_stock, stock_mismatch, or nonpositive_quantity for a confirmed inventory failure')
+    unresolved: list[str] = Field(default_factory=list, description='Empty when the supplied rows settle the decision. A null stock value is a confirmed unknown item, not an unresolved item')
+    stock_claims: list[StockClaim] = Field(default_factory=list, description='One claim per supplied inventory row. requested is the aggregated quantity')
+    amount_claim: str | None = Field(default=None, description='The verified invoice amount, unchanged')
 
 class Critique(Strict):
-    accepted: bool
-    evidence_ids: list[str]
-    issue_code: Literal['none','decision_conflict','missing_evidence','uncertain']
-    disposition: Literal['approve','hold','reject'] = 'hold'
-    discrepancies: list[str] = []
-    rule_refs: list[str] = []
+    accepted: bool = Field(description='True only when the disposition matches a fact-supported approval recommendation and issue_code is none')
+    evidence_ids: list[str] = Field(description='Identifiers copied from the supplied evidence catalog')
+    issue_code: Literal['none','decision_conflict','missing_evidence','uncertain'] = Field(description='none when the decision is accepted; otherwise decision_conflict, missing_evidence, or uncertain, with the specific discrepancy named')
+    disposition: Literal['approve','hold','reject'] = Field(default='hold', description='The decision required by the supplied policy and inventory rows')
+    discrepancies: list[str] = Field(default_factory=list, description='Empty when accepted. Otherwise a specific discrepancy, not a generic note')
+    rule_refs: list[str] = Field(default_factory=list, description='For an approve disposition, include inventory-eligibility, high-value-threshold, and evidence-support')
     feedback: str = ''
-    unresolved: bool = True
+    unresolved: bool = Field(default=True, description='False when the supplied records settle the disposition. True only when a specific discrepancy remains. A null stock value is not unresolved')
 
 class FieldVerification(Strict):
     field: str

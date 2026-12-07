@@ -119,11 +119,15 @@ def _payment_coverage(decision, evidence_ids, rule_refs, evidence):
     if not PAYMENT_RULES <= set(rule_refs): return 'unsupported_claim'
     return None
 
+def _known_discrepancies(critique):
+    return [item for item in critique.discrepancies if item in CORRECTION_MESSAGES]
+
 def _response_conflict(opinion, critique):
     if opinion.decision=='approve' and (opinion.reason_code!='all_checks_pass' or opinion.unresolved or opinion.risks):
         return 'verification_disagreement'
-    if critique.discrepancies: return 'verification_disagreement'
-    if critique.disposition=='approve' and (critique.unresolved or not critique.accepted or critique.issue_code!='none'):
+    if _known_discrepancies(critique): return 'verification_disagreement'
+    # An approve citation stays strict. A free-text note does not erase a matched rejection or hold.
+    if critique.disposition=='approve' and (critique.discrepancies or critique.unresolved or not critique.accepted or critique.issue_code!='none'):
         return 'verification_disagreement'
     return None
 
@@ -139,9 +143,32 @@ def assessment(opinion, critique, evidence, inventory, invoice):
         if problem: return False, problem
     conflict=_response_conflict(opinion, critique)
     if conflict: return False, conflict
+    # A shared reject or hold can carry a generic unresolved flag. Mandatory policy still decides payment.
+    if critique.disposition==opinion.decision and opinion.decision in ('reject','hold'): return True,'none'
     aligned=critique.accepted and critique.issue_code=='none' and not critique.unresolved and critique.disposition==opinion.decision
     if not aligned: return False,'verification_disagreement'
     return True,'none'
+
+def inventory_decision_note(inventory, amount, threshold):
+    """Facts for one correction. This does not state a precomputed verdict."""
+    rows=[row for row in inventory or [] if isinstance(row, dict)]
+    if not rows: return ''
+    if any(row.get('stock') is None for row in rows):
+        return 'A null stock value means the item is absent from inventory. That is a confirmed unknown item and a rejection for validation_failed, not missing evidence.'
+    failed=[]
+    for row in rows:
+        stock, requested=row.get('stock'), row.get('requested')
+        if not isinstance(stock, int) or not isinstance(requested, int) or requested<=0 or stock==0 or requested>stock:
+            failed.append(row)
+    above=False
+    try: above=Decimal(str(amount))>Decimal(str(threshold))
+    except Exception: above=False
+    if failed:
+        note='The requested quantity is already the aggregate of repeated lines. Nonpositive quantity, zero stock, or requested quantity above stock is a rejection for validation_failed.'
+        if above: note+=' An amount above the threshold does not turn that inventory failure into a hold.'
+        return note
+    if above: return 'Inventory is sufficient, and an amount above the threshold is a hold for high_value_review rather than an inventory rejection.'
+    return 'Every supplied row has stock at least the aggregated requested quantity, and the amount is not above the threshold. Those records support approve with all_checks_pass. A hold needs a specific named discrepancy.'
 
 def correction_message(opinion, critique, review_code):
     """Application text for one retry. Model feedback is not an instruction."""
