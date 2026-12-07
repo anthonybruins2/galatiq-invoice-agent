@@ -7,7 +7,7 @@ The local tools are `scripts/prepare_original_dataset.ps1` and `scripts/heldout_
 Obtain the documents locally. This copies bytes and does not print their contents:
 
 ```powershell
-Set-Location 'C:\Users\abrui\OneDrive\Desktop\Galatiq\Technical Assessment Materials\acme-invoice-agent'
+# Run from the repository root.
 .\scripts\prepare_original_dataset.ps1
 $record = Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\original-dataset-source.json'
 .\.venv\Scripts\python.exe scripts\heldout_eval.py manifest --invoice-dir data\invoices --source-record $record --output (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\original-dataset-manifest.json')

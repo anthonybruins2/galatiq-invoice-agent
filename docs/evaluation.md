@@ -621,4 +621,25 @@ These are proposed project targets, not official rubric weights. Zero failures i
 | Payable-invoice field evidence | 100 percent of required fields | Met for the current payable synthetic fixtures. |
 | File formats | five of five | Met on synthetic TXT, PDF, CSV, JSON, and XML. |
 | Original documents | twenty of twenty after authorization | Initial offline score preserved, then one post-evaluation corrective run. Disposition 20/20 and ledger $36,300.00 on the corrective run. Not a second unseen held-out test and not a live-provider result. |
-| Live latency, tokens, and cost | recorded | Recorded for isolated connectivity only: combined HTTP 3546.85 ms, 4400 total tokens, token estimate $0.009416, provider-reported cost $0.004232. Not the invoice workflow, and not a spending cap. Mocked HTTP is not this measurement. |
+| Live latency, tokens, and cost | recorded | Recorded for isolated connectivity only: combined HTTP 3546.85 ms, 4400 total tokens, token estimate $0.009416, provider-reported cost $0.004232. Not the invoice workflow, and not a spending cap. Mocked HTTP is not this measurement. Later invoice measurements are in the sections above and in Milestone I. |
+
+## Milestone I final live website acceptance
+
+The operator ran the twenty public invoices through the Streamlit interface after commit `fcaece49482c82ea2fd425f82a24aa7cc1f4719f`. The runtime folder name is `milestone-h-website-20261207-141643-187`. Scoring used `score-website` on the saved `website-batch-results.json`. It required `grok_live`, compared dispositions with the unchanged operator-approved reference, checked document hashes and filename order, reconciled duplicate receipts, and opened the SQLite ledger read-only. Agents were not run again. The score was accepted with exit 0 and no acceptance failures.
+
+The preserved artifact hashes are:
+
+| Artifact | SHA-256 |
+|---|---|
+| `website-acceptance/evaluation_record.json` | `11277addcd70acb4f83672df152c39056f53fd8e52cbcf1c6f302a9bb492e8ec` |
+| `website-acceptance/invoice_results.json` | `32bc54a7e756d9b32bfd3cf0b3f4d8e45e3f8342e373ff5c90974a07925b9028` |
+| `website-acceptance/summary.md` | `074a5ea7288135bbe36b0d160d268552a7219d27ea052663936a08c25a161795` |
+| `website-batch-results.json` | `61a3662831c342148698c16131a2ad7d38f8fefea7d076e837686dc5e0985c20` |
+
+The reference hash remains `f511770a97378ef05399e8de635a0d736225ee7dd930feceb92cf1b2b056d5b7`. The harness hash remains `af43510b8302abf549401d4e6f797f4f2da4f1908c3ff42038fa9656ff578f56`. The public summary of the measured results is `docs/public_evaluation.md`. The reference file stays outside the repository. Exact formal scoring requires that privately preserved file. This run is the known assessment set after several corrective iterations. It is not an unseen holdout.
+
+The score file sets `provider_metrics` to `unavailable` because `summarize` does not rebuild a provider aggregate. The website batch label is `partial` when metered responses and documents without a provider response occur in the same batch. Summing the 87 `provider_response_received` events in `website-batch-results.json` reproduces 212,741 input tokens, 38,294 output tokens, 251,035 total tokens, 4,841,740,000 cost ticks ($0.484174), and 339,035 ms of provider latency. Every one of those 87 events has the input, output, total, cost, and latency fields. Scheduler waiting is a separate 212,900.8 ms. Adding it to provider latency does not produce a wall-clock duration.
+
+Currency accuracy in the enhanced block is 1/17, and hold-reason accuracy is `unavailable`. The currency ratio is not a reliable extraction rate: it scores only reference rows that contain an expected currency, and a completed USD invoice does not store a separate currency field, so an empty value is counted as a miss. Hold-reason accuracy is unavailable because the reference has no structured expected hold-reason list. Disposition accuracy remains the financial comparison.
+
+The same dataset's earlier results stay in this file: initial offline dispositions 4/20, corrective offline 20/20, first live 12/20, second live 11/20, paced CLI live 20/20, and the offline website path 20/20. Each of those runs belongs to the implementation recorded in its own section. The paced CLI result belongs to `cefe143`, before the website ordering and partial-validation commit.

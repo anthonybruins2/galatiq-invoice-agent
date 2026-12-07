@@ -22,7 +22,7 @@ A provider or schema failure on either invoice is a recorded blocker, not an off
 Use a new ledger. The first ledger already contains the DEMO-001 payment, so repeating `clean.txt` there would be a duplicate rather than a new payment. Do not send another request until these commands are the ones you intend to run.
 
 ```powershell
-Set-Location 'C:\Users\abrui\OneDrive\Desktop\Galatiq\Technical Assessment Materials\acme-invoice-agent'
+# Run from the repository root.
 $ledger = Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\milestone-e-2'
 $private = Split-Path (Split-Path $ledger)
 New-Item -ItemType Directory -Force -Path $ledger | Out-Null
@@ -57,7 +57,7 @@ The operator executed that second run. The inspected result files and ledger are
 These commands produced the recorded first run. Do not run them again for the acceptance decision. The operator's actual ledger directory was `milestone-e-20261206-225820-343`, and its result files are the inspected evidence.
 
 ```powershell
-Set-Location 'C:\Users\abrui\OneDrive\Desktop\Galatiq\Technical Assessment Materials\acme-invoice-agent'
+# Run from the repository root.
 $ledger = Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\milestone-e'
 $private = Split-Path $ledger
 New-Item -ItemType Directory -Force -Path $ledger | Out-Null

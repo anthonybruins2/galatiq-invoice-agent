@@ -37,7 +37,7 @@ Offline provider measurements read Unavailable. They are not shown as zero. Reje
 The 7 December 2026 batch under `milestone-f-live-20261207-011304-011` did not pass. Leave that ledger unchanged. The next attempt needs a new directory and an empty payments table before Process Invoices.
 
 ```powershell
-Set-Location 'C:\Users\abrui\OneDrive\Desktop\Galatiq\Technical Assessment Materials\acme-invoice-agent'
+# Run from the repository root.
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $root = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-f-live-$stamp"
 $ledger = Join-Path $root 'ledger'

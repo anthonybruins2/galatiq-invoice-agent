@@ -1,136 +1,360 @@
-# Acme Invoice Agent — assessment prototype
+# Acme Invoice Agent
 
-A locally executed, evidence-grounded multi-agent invoice processor. This is a working assessment prototype, not a live financial system. An isolated synthetic connectivity check against `grok-4.7` was live-verified on 4 December 2026. Milestone E then live-verified two synthetic invoices: one simulated payment and one stock-mismatch rejection. Original Galatiq invoice fixtures are intentionally held out. No real payments, external banking/ERP integrations, or hosted document collections are used.
+A local Python prototype that reads an invoice, checks it against a SQLite inventory, asks an approval role and an independent critique role for a recommendation, and either records a simulated payment or a documented rejection or hold.
 
-## Quick start (Windows PowerShell)
+The application owns routing, tool execution, financial policy, and payment. A model recommendation cannot authorize a payment by itself. Every payment in this repository is simulated.
 
-Python 3.10+ is required. The historical Linux evaluation is in `docs/evaluation.md`. The verified Windows environment is in `docs/environment.md`. Operating rules are in `AGENTS.md`. Open this repository folder in a terminal.
+The accepted functional checkpoint is `fcaece49482c82ea2fd425f82a24aa7cc1f4719f` on `development`.
+
+## Start here
+
+The case describes a $2 million annual loss, a 30 percent error rate, and five-day delays. Those figures are the business prompt. This prototype does not claim to have removed them.
+
+The working solution extracts an invoice, checks SQLite stock, obtains an approval recommendation and an independent critique, and records a simulated payment or a documented rejection or hold. The application, not the model, authorizes payment.
+
+On the twenty public case invoices, the operator's live website session recorded:
+
+- 20/20 financial dispositions matched the operator-approved reference.
+- 17/20 complete extractions.
+- 17/19 complete inventory validations, plus 2/2 partial inventory findings.
+- All eight official validation examples addressed, including the two partial findings.
+- Seven simulated payments totaling $36,300.00, with zero incorrect payments and zero additional duplicate payments.
+- 87 successful provider responses and zero provider failures.
+- $0.484174 recorded API cost.
+- 26.55 seconds average document processing time.
+- 259 passing regression tests at the accepted checkpoint.
+
+The invoice set is the known public case. The $36,300.00 ledger is simulated. It is not money transferred and it is not business savings.
+
+Run the offline demonstration with no API key:
 
 ```powershell
-py -3 --version
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
-.\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe demo.py
 .\.venv\Scripts\python.exe main.py --invoice_path=data/fixtures/clean.txt
 .\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
 ```
 
-On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/python` instead. Install dependencies before disconnecting from the internet. `requirements.lock.txt` reproduces the verified Windows package set. `requirements.txt` lists the same direct packages at those pinned versions. The default `offline` mode needs no network. The demo uses a fresh temporary ledger. The regular CLI still persists records under `runtime/` because `config.example.json` says so. That folder is gitignored. Because this repository is stored in OneDrive, the recommended persistent directory for a later change is `%LOCALAPPDATA%\acme-invoice-agent\runtime`. Milestone A does not switch the default.
+`demo.py` should report 6 of 6. Leave the website on **Offline Demonstration**. The longer install notes, the pinned invoice checkout, and the optional Grok Live procedure are in sections 17 through 21.
 
-### Actual assessment files, after upload
+Further reading:
 
-Place the original files in `data/invoices/`. Do not alter them. Run:
+- [Architecture](docs/architecture.md)
+- [Reviewer demonstration](docs/reviewer_demonstration.md)
+- [Measured website results](docs/public_evaluation.md)
+- [Business impact](docs/business_impact.md)
+- [Requirement matrix](docs/submission_matrix.md)
+- [Evaluation history](docs/evaluation.md)
 
-```powershell
-.\.venv\Scripts\python.exe main.py --invoice_path=data/invoices/invoice_1001.txt
-.\.venv\Scripts\python.exe main.py --batch data/invoices
-```
+Those documents are the engineering record:
 
-The default CLI prints JSON with disposition, reason codes, evidence, actual local tool-call records and trace. `paid_mock` = simulated ledger entry, `duplicate` = previously paid same canonical invoice, `rejected` = business-rule failure, `held` = review or technical issue. Exit 0 means recognized business disposition; exit 2 includes unresolved holds. A high-value policy hold alone is treated as an expected disposition (exit 0). Do not interpret exit 0 as payment success. A held revision is not automatically authorized to replace a prior payment. The batch processes files sequentially and includes unsupported files as holds; no concurrency claim is made.
+- The opening and the requirement matrix state the operational problem and the checks the prototype has to meet.
+- The architecture keeps model recommendations separate from evidence checks, SQLite inventory, financial policy, and the simulated ledger.
+- Extraction, approval, and critique return structured outputs. The application retrieves the source passages and runs the inventory query.
+- Duplicate detection, revision holds, and the payment gate are the financial controls.
+- The evaluation history retains the unsuccessful runs and the accepted website measurement.
+- The CLI, the Streamlit application, and the install commands above are the reproducible path.
+- The business-impact note keeps measured results separate from illustrative projections.
 
-### Local interface
+## 1. Project overview
 
-`streamlit_app.py` is ACME Invoice Intelligence. Offline Demonstration is the default. Choose files, then Process Invoices. A rerun does not process again. The screen states that payments are simulated. Set Runtime directory to a folder outside OneDrive when you want the ledger kept locally. Uploaded bytes are copied under that runtime and that copy is the approved invoice root for the run. Evidence, inventory, both agent outcomes, and metrics come from the workflow result. Provider cost stays unavailable when the run has no provider usage. The batch total and the persistent ledger are shown separately. JSON and CSV downloads include the invoice results and a batch summary. A manual offline browser acceptance is recorded in `docs/evaluation.md`. Grok Live requires the acknowledgment checkbox and the same private config and environment key as the CLI. It does not fall back to offline. The first live interface batch failed and remains recorded. A later fresh-ledger retest accepted Milestone F for two synthetic invoices. The retest does not explain the earlier HTTP failure. Details are in `docs/evaluation.md`. The interface cannot authorize a revision or create a real payment. Demonstration and live-check steps are in `docs/milestone_f_interface.md`.
+Acme's staff receive invoices as text, PDF, CSV, JSON, and XML. This prototype ingests those files, extracts the invoice id, vendor, amount, line items, quantities, and due date, validates stock, and records a simulated outcome. Offline mode runs with no API key. Grok Live uses `grok-4.7` through the xAI Responses API and does not fall back to offline.
 
-### Grok live mode — requires authorized external processing
+## 2. Business problem
 
-The connectivity checkpoint is separate from this workflow and has already been executed. Its measured result is in `docs/grok_connectivity.md` and `docs/evidence/milestone_a1_live_summary.json`. Milestone D is accepted only offline. Milestone E is accepted for two synthetic invoices. The first live run and the second, accepted run are both in `docs/evaluation.md`. A passing connectivity probe does not by itself show that an invoice was ingested, approved, or paid through Grok. Use a fresh ledger rather than an existing `runtime` database. Original assessment invoices remain unevaluated.
+The case states that manual invoice handling is associated with a $2 million annual loss, a 30 percent error rate, and five-day delays. Those figures are the assessment's business case. This prototype does not measure or eliminate them. What it measures is accuracy, time, token use, and recorded API cost on the supplied invoices. See [docs/business_impact.md](docs/business_impact.md).
 
-1. Obtain an API key from the [xAI console](https://console.x.ai/) and confirm available model, budget, account retention, and Galatiq's interpretation of the offline requirement. No keys in chat or Git. The case is fictional, but authorization for external data transmission has not been independently confirmed.
-2. Copy `config.example.json` to a private file outside Git (e.g. `runtime/live.json`, creating the directory first). Set `allow_external_evidence` to `true` only for authorized evidence. The default model is `grok-4.7`.
-3. In PowerShell, obtain a session-local key without echoing it:
+## 3. Solution and key capabilities
 
-```powershell
-$secret = Read-Host 'xAI API key' -AsSecureString
-$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-try { $env:XAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
-.\.venv\Scripts\python.exe main.py --mode grok --config runtime/live.json --invoice_path=data/fixtures/clean.txt
-Remove-Item Env:XAI_API_KEY
-```
+- Evidence-linked extraction for TXT, PDF, CSV, JSON, and XML.
+- Local retrieval of the original passages. Inventory values come from exact SQL.
+- Structured extraction, approval, and critique outputs.
+- One bounded extraction repeat and one bounded review correction.
+- A deterministic policy for unknown items, zero stock, excess quantity, nonpositive quantity, amounts above $10,000, unsupported currency, duplicates, and unauthorized revisions.
+- A simulated ledger with one payment row per obligation.
+- Partial inventory findings when an invoice is incomplete, without creating a payment.
+- A Streamlit screen on the same workflow, with filename ordering and the loaded execution settings.
 
-Use a fresh runtime directory in the live config (e.g. `runtime/live-run`) to avoid the offline ledger making the first successful live result a duplicate. A successful clean live smoke test should show `mode=grok_live`, five real `model_response` events, a validated `lookup_inventory` request and completion with matching call ID, `tool_result_delivered`, approval and critique agreement, and `paid_mock`. The payment is simulated even in live mode. Then test the stock-mismatch fixture; it must not have a payment. Record actual API usage and latency. If access, schema, budget or network fails, the invoice is held; never silently fall back to offline. A model response intercepted by a test is not a real API response.
-
-`store:false` disables stateful response storage for later retrieval, **not necessarily provider audit retention**. The official API security FAQ describes default 30-day encrypted audit retention and team-level ZDR. Verify account settings and authorization before live use. No provider retention setting is changed by this app. Only the current bounded invoice evidence and necessary derived fields/stock results are sent. The tool continuation preserves returned opaque reasoning items in memory, not logs. The offline path performs zero external calls. No secret is read from invoice text; suspicious input is held. The local user/OS is the trust boundary, not a multi-tenant access service.
-
-## Design
+## 4. Architecture
 
 ```mermaid
 flowchart TD
-  A[Approved-root input] --> B[Local parser / content store]
-  B --> C[Ingestion: Grok or deterministic substitute]
-  C --> D[Independent field and locator corroboration]
-  D --> E[Validation: scoped lookup_inventory]
-  E --> F[Deterministic stock checks]
-  F --> G[Approval agent]
-  G --> H[Verifier agent]
-  H -->|One bounded correction| G
-  H --> I[Application payment gate]
-  I -->|Allowed| J[Atomic mock payment ledger]
-  I -->|Blocked| K[Held / rejected]
-  J --> L[Result and trace]
-  K --> L
+  cli[CLI main.py] --> workflow[Workflow]
+  ui[Streamlit] --> uploads[Sorted uploads and one scheduler]
+  uploads --> workflow
+  workflow --> retrieve[Local evidence retrieval]
+  retrieve --> extract[Extraction role]
+  extract --> verify[Field verification]
+  verify --> inventory[SQLite lookup_inventory]
+  inventory --> approve[Approval role]
+  approve --> critique[Critique role]
+  critique -->|one correction| approve
+  critique --> policy[Application policy gate]
+  policy --> ledger[Simulated payment ledger]
+  verify -->|incomplete source| partial[Partial stock findings]
+  partial --> hold[Hold and no payment]
 ```
 
-| Module | Responsibility |
+The extraction, approval, and critique steps are the model roles in Grok Live. Field verification, SQL inventory, the policy gate, and the ledger write are application code. [docs/architecture.md](docs/architecture.md) explains the boundaries.
+
+## 5. Multi-agent workflow
+
+`acme/workflow.py` runs one invoice at a time and one batch on one workflow instance.
+
+1. Ingestion stores the original bytes and proposes fields from the retrieved passages.
+2. Validation requests `lookup_inventory` and receives the SQLite rows.
+3. Approval recommends a disposition from the verified facts, inventory, and policy text.
+4. Critique reviews that recommendation independently.
+5. The application computes the mandatory outcome and is the only writer of a simulated payment.
+
+Offline mode uses a labeled `offline_mock` substitute for the model roles. It is not Grok.
+
+## 6. Retrieval and evidence grounding
+
+Each document is stored by its SHA-256. Passages keep locators such as a text line, PDF page and line, CSV cell, JSON path, or XML path. A small invoice is retrieved whole. A quote is accepted only when it occurs in the cited passage and the value occurs in that quote. The amount must be the invoice amount, the vendor must be the supplier, the date must be the due date, and each quantity must belong to its item. Conflicts hold. This is lexical retrieval over the stored document, not a vector index.
+
+## 7. SQLite inventory and tool calling
+
+`acme/tools.py` creates `inventory(item, stock)` and seeds WidgetA 15, WidgetB 10, GadgetX 5, and FakeItem 0. `lookup_inventory` selects those rows by exact item name. The model may request the tool. The application executes it. `mock_payment` is not a model tool. Stock is not decremented.
+
+## 8. Structured model outputs
+
+`acme/contracts.py` defines the configuration and the extraction, approval, and critique schemas. Invalid model output is a model failure and the invoice stays held. Live mode does not replace that failure with the offline substitute.
+
+## 9. Independent approval and critique
+
+Approval and critique each see the verified invoice, inventory rows, evidence identifiers, and policy text. They do not receive an expected verdict. Payment requires the application to allow payment, approval to approve, and critique to accept that approval. A model may recommend a more conservative hold. It cannot turn a mandatory rejection into a payment.
+
+## 10. Bounded self-correction
+
+The extraction role may be repeated once after a field-verification failure. The approval and critique pair may be repeated once with an application-written correction. The final website session recorded two extraction repeats and zero review corrections.
+
+## 11. Deterministic financial decision gate
+
+`acme/review.py` computes the mandatory outcome with `Decimal` amounts. Unknown items, zero stock, quantity above stock, and nonpositive quantity reject when validation is complete. Missing evidence, conflicts, and an unsupported currency hold. An amount above $10,000 holds. An amount of exactly $10,000 uses the ordinary rules. A relative date such as "yesterday" is not converted into an absolute date.
+
+## 12. Simulated payment ledger
+
+`acme/ledger.py` inserts one payment inside `BEGIN IMMEDIATE` under a unique obligation constraint. The receipt is a simulated identifier. The final website ledger contains seven rows totaling $36,300.00. Rejected, held, and duplicate amounts are not payments and are not savings.
+
+## 13. Duplicate and material revision handling
+
+The same vendor and invoice id with the same canonical content returns the existing receipt. A cross-format copy does the same. Changed content for an unpaid obligation holds until an operator authorizes that exact source pair. A paid obligation is not paid again. A different vendor on the same invoice id is held for review and is not merged automatically.
+
+## 14. Partial validation and exception handling
+
+When required fields cannot be established, the application still reports item and quantity facts that the source itself supports, looks those items up in SQLite, and labels the result partial. INV-1003 shows FakeItem quantity 100 against stock 0, with the due date unresolved. INV-1009 shows WidgetA quantity -5 against stock 15, with vendor, amount, and due date unresolved. Both stay held. Partial validation is not a completed validation and does not authorize payment.
+
+## 15. Shared provider pacing and recovery
+
+One `RequestScheduler` serves the whole batch. The accepted website session used a 6-second minimum interval, 10 requests per 60 seconds, an unset token cap, a 30-second initial backoff, and a 60-second backoff cap. A usable `Retry-After` is honored. A wait beyond the supported budget holds the document instead of sending early. Transient transport failures get one bounded retry. Authentication and billing failures do not. These settings are operator controls, not a verified account quota.
+
+## 16. Repository structure
+
+| Path | Role |
 |---|---|
-| `acme/contracts.py` | Strict Pydantic configuration and structured agent contracts |
-| `acme/evidence.py` | Five format adapters, file bounds, immutable original copies, source hashes, locators, scope, revoke/refresh |
-| `acme/extraction.py` | Deterministic parser for familiar labels, literal quotes, and Decimal normalization |
-| `acme/retrieval.py` | Normalized passages and whole-document retrieval, with incomplete coverage when the budget is exceeded |
-| `acme/verification.py` | Independent source, role, value, and line-item checks; nonbinding item suggestions |
-| `acme/model.py` | Offline substitute and xAI Responses API adapter (HTTPS via Python standard library) |
-| `acme/tools.py` | Scoped, validated local inventory registry |
-| `acme/ledger.py` | Vendor-scoped obligation identity, revision authorization, and the simulated payment transaction |
-| `acme/workflow.py` | Explicit application-controlled routing, handoffs, approval and critique loop, fail-closed gate, traces |
-| `acme/review.py` | Fact-based offline approval substitute, critique comparison, and the application check that a recommendation is supported |
-| `acme/interface.py` | Upload staging, batch metrics, evidence and inventory views, and JSON/CSV export for the local screen |
-| `streamlit_app.py` | ACME Invoice Intelligence. It calls the workflow and does not own payment or policy |
-| `tests/` | Regression tests; synthetic fixtures only, including a mocked HTTP transport |
-| `demo.py` | Isolated, human-readable end-to-end demo |
-| `docs/` | Requirements traceability, decisions, evaluation and actual synthetic trace |
+| `main.py` | CLI |
+| `streamlit_app.py` | Local website |
+| `demo.py` | Six-file offline demonstration |
+| `acme/` | Workflow, evidence, models, tools, ledger, and pacing |
+| `config.example.json` | Sample configuration with no secrets |
+| `data/fixtures/` | Synthetic demo invoices |
+| `tests/` | Regression suite |
+| `docs/` | Architecture, evaluation, business impact, and reviewer instructions |
+| `requirements.txt` | Direct package pins |
+| `requirements.lock.txt` | Full environment used for the accepted Windows run |
 
-The app is a fixed domain workflow rather than autonomous general-purpose delegation. The four live reasoning roles use separate calls: extraction, inventory tool selection/continuation, approval, verifier. The deterministic orchestrator owns routes and the final gate. Native Grok multi-agent mode is not used: the official multi-agent guide (updated Nov 30, 2026) explicitly excludes custom client-side tools and readable intermediate sub-agent state. A custom orchestration solution is permitted by the case. The selected single-model API supports function calls and structured outputs. Milestone E recorded live provider responses for two synthetic invoices. The separate connectivity probe remains limited to the synthetic checkpoint. Original assessment invoices have not been sent. Approval and critique receive verified facts, inventory rows, policy rules, and evidence identifiers. They do not receive the application's expected verdict. Each invoice line is judged before positive quantities are summed, and a correction retry receives application text rather than raw model feedback. Details are in `docs/milestone_c_orchestration.md`. Financial identity is vendor-scoped, and a simulated payment is committed only inside the ledger transaction described in `docs/milestone_d_financial_integrity.md`. The sample config still uses `runtime_dir` of `runtime`, which stays the default and is not relocated. A persistent directory outside OneDrive is `%LOCALAPPDATA%\acme-invoice-agent\runtime`; set that path explicitly in a local config. `config.local.json` is gitignored. Payment rechecks source scope, effective date, and the active version's revision authorization inside the ledger transaction. An equivalent file does not bypass a revoked prior source. Migration is an explicit maintenance command: it takes a SQLite backup, upgrades in one transaction, and leaves the original schema in place if the upgrade fails. Historical invoice ids are matched with the current normalization, and distinct historical payments are kept. CLI results replace arbitrary review text with application categories. This is not comprehensive data-loss prevention.
+`data/invoices/` is gitignored. The twenty public case files are obtained separately.
 
-### Data, RAG, and source lifecycle
+`AGENTS.md` and `.cursor/rules/acme-invoice.mdc` are historical development instructions. They record the V1 offline baseline and the milestone sequence used while the application was built. The accepted implementation is commit `fcaece49482c82ea2fd425f82a24aa7cc1f4719f` on `development`. Tag `v1.0-offline-baseline` and `main` remain at `af954ca8f40bf08399e43315092b8eabba2fbe61`. Running the application uses this README, the public repository, and the commands below.
 
-Each original document is hashed and preserved separately. Parsed passages include exact anchors: TXT line, PDF page/line, CSV row/column, JSON path and XML path. A document that fits the retrieval budget is eligible to be sent whole, with its labels and locators, because that preserves row and line relationships better than a vector index. The serialized model-input budget is separate and includes field context and JSON overhead. If either budget cannot keep the required evidence, the invoice holds and nothing is truncated. Inventory remains an exact SQLite lookup and is not evidence of the quantity ordered. Approval policy remains an application snapshot. The deterministic parser still corroborates familiar layouts. An unfamiliar layout can be accepted only when `acme/verification.py` re-reads the authorized passage and establishes the source, locator, value, and semantic role. A subtotal, invoice date, customer, unit price, line amount, or another line's quantity does not satisfy the payable total, due date, vendor, or ordered quantity. A customer identifier is not the invoice id. The same source line cannot be consumed twice. An unrecognized item-like record, an unresolved balance, or a non-USD currency holds. A note does not. Conflicts, missing fields, and incomplete retrieval hold. This is a bounded lexicon and relationship check, not universal understanding of unseen invoices. OCR is not bundled; a PDF page with no extractable text holds. Details are in `docs/milestone_b_extraction.md`.
+## 17. Prerequisites and installation
 
-Source ingestion is explicit local operator action within `invoice_root`. `sources` records hash/version, name, scope, active/revoked/superseded status, refresh time and optional effective date. An explicit local command can revoke or supersede a source:
+The accepted Windows run used Python 3.14.10, SQLite 3.50.4, pydantic 2.14.4, pypdf 6.21.4, defusedxml 0.7.1, pytest 9.2.0, and streamlit 1.68.0.
 
 ```powershell
-python main.py --revoke_source <source_sha256>
-python main.py --refresh_source <old_sha256> --replacement data/invoices/revised.json --effective_date 2026-12-02
-python main.py --inspect_revision --prior-source <active-source-hash> --proposed-source <proposed-source-hash>
-python main.py --authorize_revision --prior-source <active-source-hash> --proposed-source <proposed-source-hash> --reason "why this unpaid version may be reprocessed"
-python main.py --migrate-schema --confirm-backup
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-Refresh verifies a new source can be parsed/indexed and independently checks same invoice identity before switching status. It does not authorize a financial revision. Revoked/superseded data cannot be retrieved or re-ingested by the workflow. Future-effective replacements are refused; missing dates are not fabricated. There is no automatic polling or historical as-of search. Financial identity/ledger is independent of source activation; changing a source does not undo a payment. Inspect shows the obligation, both hashes, the differences, and the payment state. Authorize records one exact unpaid pair and does not itself create a payment. Migration is a maintenance step: stop other writers, then run it. The command writes a SQLite backup, including WAL pages, and does not upgrade automatically. A failed upgrade leaves the original ledger schema and its payment rows in place. There is no cache of retrieved evidence across runs. The operator is the local operating-system user, not an independently authenticated identity. Only that local operator should edit config/database; production requires authenticated identities, row-level isolation, encryption, retention and stronger transactional snapshot controls.
+On macOS or Linux, create the virtual environment with `python3 -m venv .venv` and call `.venv/bin/python`. If the lock file does not match that platform, install `requirements.txt` and then confirm `pip check`.
 
-### Business policy and limits
+The original invoices are public at [galatiq-ai/galatiq-case-invoices](https://github.com/galatiq-ai/galatiq-case-invoices), revision `2f150152b962ccd24b35e515e56b04f673d410bc`.
 
-Inventory seed: WidgetA 15; WidgetB 10; GadgetX 5; FakeItem 0. Inventory is a read-only snapshot (no decrement). Reject unknown, zero-stock, insufficient inventory and nonpositive quantities; aggregate repeated item quantities. Amount must be finite positive USD with up to two decimal places; use Decimal. US numeric due date format is assumed. Over $10,000 holds for extra scrutiny (not unconditional rejection); exactly $10,000 follows ordinary policy. Vendor master, PO/receipt match, unit-price/tax reconciliation and genuine fraud determination are not available from supplied requirements. V1 treated the invoice id as globally unique. Milestone D replaces that with a vendor-label key plus the invoice key. The same verified facts in another format return the earlier receipt. Changed content for the same vendor and invoice id holds until an exact unpaid revision is authorized, and a paid obligation is not paid again. A different vendor label on the same invoice id is a collision hold, not a second payment and not a fraud finding. There is no vendor alias registry. A unique one- or two-character item spelling difference may be reported as a nonbinding suggestion. The original item name is what inventory sees, and an unknown item is still rejected. No live bank endpoint exists.
+```powershell
+git clone https://github.com/galatiq-ai/galatiq-case-invoices.git $env:TEMP\galatiq-case-invoices
+git -C $env:TEMP\galatiq-case-invoices checkout 2f150152b962ccd24b35e515e56b04f673d410bc
+New-Item -ItemType Directory -Force data\invoices | Out-Null
+Copy-Item $env:TEMP\galatiq-case-invoices\data\invoices\* data\invoices\
+```
 
-One correction for extraction, one approval/critique revision, one retry for a transient SQLite locked read, default maximum eight model requests, 3,500 output tokens/request, 24,000 evidence characters, a separate 24,000-character retrieval budget, 2 MB input, 30 s request socket timeout and 180 s workflow time budget checked at steps. These are bounded workload settings, not a guaranteed wall-clock or dollar cap. If retrieval must omit passages, or the serialized model input message list exceeds `model_input_budget_chars`, the invoice holds and transport is not called. That character budget includes instructions and JSON overhead. It is separate from the inner evidence JSON and from the complete request body, and it is not a token or dollar limit. An offline run records evidence supplied to the offline reader. It does not record a provider transmission. Model token usage and cost ticks are recorded when supplied. The connectivity probe measured one live synthetic run; that cost is not an invoice-workflow measurement and is not a verified spending cap. No automatic retry of payments. Logs avoid raw prompts, API keys and opaque reasoning; CLI results and original evidence contain invoice data and should remain local. Regex secret/injection detection is only a defense-in-depth heuristic; not comprehensive DLP or prompt-injection protection. The strongest payment controls are the application policy and independent evidence checks.
+Run the commands from the repository root. A reviewer can reproduce execution from this public repository, the pinned assessment invoices, and, for Grok Live, their own authorized credentials. Offline mode needs no API key. Exact formal scoring against the original evaluation reference requires the privately preserved reference. That file is not in this repository. The published measurements are in section 24 and in [docs/public_evaluation.md](docs/public_evaluation.md).
 
-### Extend without rewriting the workflow
+`scripts/prepare_original_dataset.ps1` clones the repository tip. Use the checkout above when the measured revision is required.
 
-Register another parser in `PARSERS` in `evidence.py` returning `(anchor,text)` pairs; add an extraction/locator mapping and known-answer tests, then run regression. Add a tool by defining its input/output Pydantic schemas, implementing a local handler, registering the role and explicit scope in `Registry` (extend the existing inventory-specific scope contract for new tools), adding only that tool schema to the appropriate role, and adding negative permission and result tests. Never expose payment as a general model tool. A replacement model adapter implements `extract`, `lookup_request`, `lookup_complete`, `opinion`, and `critique`; the workflow remains unchanged. A different database adapter is a future extension: current registry and workflow use SQLite directly. Use `config.example.json` for runtime settings; no credentials in config. To use Grok Build, open only a sanitized workspace, review its current privacy settings, ask it to review/test one module at a time, and inspect every diff. It is a development tool, not the runtime.
+## 18. Credential-free offline quickstart
 
-### Business impact and delivery
+```powershell
+.\.venv\Scripts\python.exe demo.py
+.\.venv\Scripts\python.exe main.py --invoice_path=data/fixtures/clean.txt
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
 
-The official case baseline, confirmed from the public case README on 7 December 2026, is $2M/year manual-processing losses, a 30% error rate, and five-day delays. The requirements record is `docs/milestone_g_traceability.md`. The original-invoice procedure is `docs/milestone_h_plan.md` and has not been run. The prototype demonstrates plausible controls for reducing manual extraction, preventing incorrect/duplicate payments, and routing exceptions. It does **not** establish real savings, error rate reduction, or production throughput. In a pilot measure extraction accuracy, false approval/rejection, exception rate, duplicate preventions, touch time and end-to-end cycle time; compare like-for-like invoice cohorts, operating costs and implementation expenses. See `docs/evaluation.md` for measured synthetic outcomes and limitations.
+Leave the website on **Offline Demonstration**. The example configuration has `allow_external_evidence` set to false and contains no API key. `demo.py` expects 6 of 6 outcomes: four simulated payments, one stock-mismatch rejection, and one duplicate receipt.
 
-Before publishing: run tests on your machine, run the actual 20 fixtures in a fresh ledger, inspect unexpected holds and false approvals, rerun regression, review the repository for secrets and real data, and follow any assessment AI-assistance restrictions. The synthetic live workflow run is recorded and does not evaluate those 20 invoices. Submit only your own public GitHub repository URL after explicit publication approval. This checkout is the Git repository `galatiq-invoice-agent` on branch `development`. Branch `main` and tag `v1.0-offline-baseline` remain at `af954ca`. Publication as an assessment submission has not been approved.
+## 19. Required CLI usage
 
-## Official technical references (reviewed December 2, 2026)
+```powershell
+.\.venv\Scripts\python.exe main.py --invoice_path=data/fixtures/clean.txt
+.\.venv\Scripts\python.exe main.py --batch data/invoices
+```
 
-- Assessment: https://github.com/galatiq-ai/galatiq-case-invoices (README and the invoice filename listing retrieved 7 December 2026; invoice bodies were not downloaded)
-- Model: https://docs.x.ai/developers/models/grok-4.7
-- Native multi-agent limitations: https://docs.grok.com/developers/model-capabilities/text/multi-agent
-- Function calling: https://docs.grok.com/developers/tools/function-calling
-- Structured output: https://docs.grok.com/developers/model-capabilities/text/structured-outputs
-- Stateless tool continuation: https://docs.grok.com/developers/advanced-api-usage/troubleshooting-reasoning
-- API data handling: https://docs.grok.com/developers/faq/security
-- Grok Build: https://x.ai/build
+Batch mode sorts filenames and uses one workflow. `--mode grok` sends documents only when the selected configuration sets `allow_external_evidence` to true and `XAI_API_KEY` is present in that terminal. A live failure stays held.
+
+## 20. Genuine Grok Live configuration
+
+Create the private file with the application model so Windows paths and decimals serialize correctly. Do not put the API key in the file.
+
+```powershell
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$env:ACME_WEBSITE_RUNTIME = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\reviewer-live-$stamp"
+$env:ACME_WEBSITE_CONFIG = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\reviewer-live-$stamp.json"
+@'
+from acme.contracts import Config
+from pathlib import Path
+import os
+example = Config.model_validate_json(Path("config.example.json").read_text(encoding="utf-8"))
+updated = example.model_copy(update={
+    "runtime_dir": os.environ["ACME_WEBSITE_RUNTIME"],
+    "model": "grok-4.7",
+    "allow_external_evidence": True,
+    "min_request_interval_seconds": 6,
+    "max_requests_per_window": 10,
+    "request_window_seconds": 60,
+    "max_tokens_per_window": 0,
+    "token_window_seconds": 60,
+    "rate_limit_backoff_seconds": 30,
+    "rate_limit_backoff_cap_seconds": 60,
+    "timeout_seconds": 30,
+    "run_deadline_seconds": 180,
+    "max_model_calls": 8,
+    "high_value_threshold": "10000.00",
+})
+payload = updated.model_dump_json(indent=2)
+Config.model_validate_json(payload)
+Path(os.environ["ACME_WEBSITE_CONFIG"]).write_text(payload + "\n", encoding="utf-8")
+print("CONFIG_PATH=" + os.environ["ACME_WEBSITE_CONFIG"])
+print("RUNTIME_PATH=" + os.environ["ACME_WEBSITE_RUNTIME"])
+'@ | Set-Content -Encoding utf8 "$env:TEMP\write_reviewer_config.py"
+.\.venv\Scripts\python.exe "$env:TEMP\write_reviewer_config.py"
+```
+
+In the same terminal, set the key without printing it, then start the website:
+
+```powershell
+$secure = Read-Host -AsSecureString "XAI API key"
+$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:XAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+Remove-Variable secure, pointer
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+Paste the printed configuration path into **Config file**. Leave **Runtime directory** blank. Choose **Grok Live** and select the acknowledgment. The effective-configuration panel should show external evidence authorized, offline fallback disabled, and the pacing values above. Token budget should read `unset`.
+
+## 21. Streamlit website launch
+
+Offline:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+Upload one or more invoices, read the filename order, and choose **Process Invoices** once. The screen states that payments are simulated. A second run of a paid invoice returns the existing receipt.
+
+The walkthrough of the twenty case invoices is [docs/reviewer_demonstration.md](docs/reviewer_demonstration.md).
+
+## 22. Representative examples
+
+| Example | What the application does |
+|---|---|
+| Synthetic `clean.txt` | Simulated payment for WidgetA within stock |
+| Synthetic `mismatch.json` | Rejection because requested quantity exceeds stock |
+| INV-1001 | Complete evidence and a simulated payment |
+| INV-1002 | Rejection for a stock mismatch |
+| INV-1003 | Partial zero-stock finding for FakeItem and a hold |
+| INV-1008 | Rejection for an unknown item |
+| INV-1009 | Partial negative-quantity finding and a hold |
+| Revised INV-1004 | Hold because the changed content was not authorized |
+| INV-1011 and INV-1012 text copies | Duplicate receipts and no second payment |
+| INV-1014 | Hold for an unsupported currency |
+
+The case README's validation table is an inventory example, not an official payment answer key. The comparison reference used for scoring was prepared with AI assistance and approved by the operator.
+
+## 23. Regression testing
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe demo.py
+```
+
+The accepted checkpoint recorded 259 passing tests and a 6 of 6 demonstration. A passing suite is not a claim that every future invoice will be handled correctly.
+
+## 24. Final live website evaluation
+
+The operator ran all twenty original invoices once through the Streamlit interface in Grok Live. Scoring then read the saved website results and the ledger. It did not run the agents again.
+
+| Result | Measured value |
+|---|---|
+| Mode and model | `grok_live`, `grok-4.7` |
+| Dispositions | 20/20 |
+| Payments, rejections, holds, duplicates | 7, 7, 4, 2 |
+| Incorrect payments | 0 |
+| Simulated ledger | $36,300.00 |
+| Complete extraction | 17/20 |
+| Material field groups | 85/97, with 85/85 populated groups correct |
+| Evidence on emitted fields | 176/178 |
+| Evidence on payable invoices | 64/64 |
+| Complete inventory validation | 17/19, and 17/17 of the validations that completed |
+| Partial inventory findings | 2/2 |
+| Official validation examples | 8/8, including the two partial findings |
+| Additional duplicate payments | 0 |
+| Approval and critique agreement | 16/16 |
+| Provider responses | 87/87, with 0 failures |
+| Tokens | 212,741 input, 38,294 output, 251,035 total |
+| Recorded API cost | $0.484174, or $0.0242087 per document |
+| Average document processing time | 26.55 seconds (26,547.58 ms) |
+| Summed document processing time | 530,951.67 ms |
+| Recorded provider latency | 339,035 ms |
+| Recorded scheduler waiting | 212,900.8 ms |
+
+The website's batch measurement label is `partial` because at least one document, the unsupported-currency hold, has no provider response while the completed responses are metered. The formal score file leaves its aggregate `provider_metrics` field as `unavailable` because that scorer does not recompute the provider aggregate. Adding the 87 response records reproduces the token, latency, and cost totals above. All 87 records contain input tokens, output tokens, total tokens, cost ticks, and latency. Scheduler waiting and provider latency are separate measurements. Their sum is not the batch wall-clock time.
+
+A reviewer can run the application from this repository and the pinned invoices. Grok Live uses that reviewer's own authorized credentials. Repeating the formal comparison requires the privately preserved evaluation reference.
+
+## 25. Business impact summary
+
+On this dataset the prototype matched every compared financial disposition and recorded $0.484174 of provider-reported API cost. Illustrative API-only projections at the same $0.0242087 per document are $24.21 for 1,000 documents, $242.09 for 10,000, $2,420.87 for 100,000, and $24,208.70 for 1,000,000. Those figures assume the same model price, invoice complexity, and request pattern. They exclude human review, integration, infrastructure, and maintenance. The $36,300.00 ledger is simulated. It is not money moved and it is not savings. The full framework is in [docs/business_impact.md](docs/business_impact.md).
+
+## 26. Limitations and production recommendations
+
+- The twenty invoices are the known public case, and the reference was operator-approved. This is not an unseen-data accuracy claim.
+- Three invoices remain incompletely extracted. Two of those expose partial stock findings and stay held.
+- There is no OCR, vendor master, purchase-order match, tax check, or fraud determination.
+- There is no real bank connection and no multi-user authentication.
+- Historical retrieval by an earlier date is not implemented.
+- A production deployment needs identity, encryption, retention review, monitored queues, human exception handling, and a measured cost and labor baseline.
+
+## Engineering Approach
+
+Developed by Anthony Bruins for Galatiq's Forward-Deployed Engineer technical assessment.
+
+The project applies a business-first engineering approach to invoice automation, translating operational requirements into a modular, evidence-grounded, multi-agent application.
+
+Development prioritized financial integrity, reliability, extensibility, measurable performance, and usability. An iterative engineering process addressed extraction inconsistencies, agent decision disagreements, provider rate limitations, duplicate transactions, and incomplete financial evidence.
+
+The resulting prototype achieved 20/20 matching financial dispositions against an operator-approved evaluation reference, reconciled $36,300 in simulated payments without incorrect payments, and passed 259 regression tests.
+
+The application was developed using an AI-assisted engineering workflow with Grok Builder and ChatGPT under candidate direction, review, and acceptance.

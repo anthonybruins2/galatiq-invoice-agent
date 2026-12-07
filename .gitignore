@@ -8,3 +8,7 @@ runtime/
 *.db
 *.db-*
 data/invoices/
+docs/authorship.md
+docs/interview_guide.md
+docs/publication_plan.md
+docs/images/
