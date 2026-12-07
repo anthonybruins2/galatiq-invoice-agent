@@ -63,7 +63,7 @@ Payment requires an approval of `approve` with reason `all_checks_pass`, no unre
 
 ## Evidence coverage
 
-Catalog membership is not enough for payment. An `approve` from either role must cite the current invoice source, the inventory snapshot, every inventory row, the policy snapshot, and the application identity record. It must also cite `inventory-eligibility`, `high-value-threshold`, and `evidence-support`. A policy id with an unrelated rule does not prove the stock or the amount. Stock and amount claims are still compared with the tool rows and the verified amount. A disagreement on a mandatory rejection still holds when the historical exhausted-verifier case applies. An aligned pair that approves a stock failure stays `rejected`.
+Catalog membership is not enough for payment. An `approve` from either role must cite the current invoice source, the inventory snapshot, every inventory row, the policy snapshot, and the application identity record. It must also cite `inventory-eligibility`, `high-value-threshold`, and `evidence-support`. A policy id with an unrelated rule does not prove the stock or the amount. A rule name outside the application set blocks that `approve`. It does not, by itself, turn a fact-matching `reject` into a hold. Stock and amount claims are still compared with the tool rows and the verified amount. A disagreement on a mandatory rejection still holds when the historical exhausted-verifier case applies. An aligned pair that approves a stock failure stays `rejected`.
 
 ## Critique and correction
 

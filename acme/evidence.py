@@ -7,6 +7,17 @@ from pypdf import PdfReader
 from .contracts import InputError, AccessError
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
+
+def source_block_reason(db, sid, scope='invoice:local'):
+    """Same eligibility rule as retrieval: active, in scope, and already effective."""
+    row=db.execute('SELECT status,scope,effective FROM sources WHERE id=?',(sid,)).fetchone()
+    if not row or row[0]!='active': return 'source_not_active'
+    if row[1]!=scope: return 'source_not_authorized'
+    if row[2]:
+        try: effective=date.fromisoformat(row[2])
+        except ValueError: return 'source_not_effective'
+        if effective>datetime.now(timezone.utc).date(): return 'source_not_effective'
+    return None
 def digest(b): return hashlib.sha256(b).hexdigest()
 def unique_json(pairs):
     result = {}
@@ -98,9 +109,9 @@ class EvidenceStore:
         name,scope,status,refreshed,effective=row
         return {'id':sid,'name':name,'scope':scope,'status':status,'refreshed':refreshed,'effective':effective,'version':sid,'content_hash':sid,'source_type':Path(name).suffix.lower()}
     def get(self,sid,scope='invoice:local'):
-        row=self.db.execute('SELECT status,scope,effective FROM sources WHERE id=?',(sid,)).fetchone()
-        if not row or row[:2]!=('active',scope): raise AccessError('source unavailable or outside scope')
-        if row[2] and date.fromisoformat(row[2])>datetime.now(timezone.utc).date(): raise AccessError('source not effective yet')
+        reason=source_block_reason(self.db,sid,scope)
+        if reason in ('source_not_active','source_not_authorized'): raise AccessError('source unavailable or outside scope')
+        if reason: raise AccessError('source not effective yet')
         return dict(self.db.execute('SELECT anchor,text FROM passages WHERE source=? ORDER BY rowid',(sid,)))
     def revoke(self,sid):
         self.get(sid)

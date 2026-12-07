@@ -98,4 +98,7 @@ class InputError(Exception):
         super().__init__(message)
         self.codes = list(codes or [])
 class AccessError(Exception): pass
-class ModelError(Exception): pass
+class ModelError(Exception):
+    def __init__(self, message='', diagnostics=None):
+        super().__init__(message)
+        self.diagnostics = dict(diagnostics or {})

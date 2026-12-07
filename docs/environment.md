@@ -23,6 +23,8 @@ Direct pins in `requirements.txt`:
 - defusedxml 0.7.1
 - pytest 9.2.0
 
+Milestone F adds streamlit 1.68.0. The four pins above stay at the Milestone A versions. The lock file now also records Streamlit's dependency set for this Python 3.14 environment.
+
 The complete installed set, including transitive packages, is `requirements.lock.txt`. Reproduce this environment with:
 
 ```powershell

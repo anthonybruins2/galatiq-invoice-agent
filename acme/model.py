@@ -46,6 +46,33 @@ class Offline:
     def opinion(self, payload): return recommend(payload)
     def critique(self, payload): return critique_of(payload)
 
+_HTTP_CATEGORY={
+    400:('invalid_request',False),401:('authentication',False),402:('billing',False),403:('authentication',False),
+    404:('invalid_request',False),408:('provider_unavailable',True),409:('invalid_request',False),422:('invalid_request',False),
+    429:('rate_limit',True),500:('provider_unavailable',True),502:('provider_unavailable',True),503:('provider_unavailable',True),504:('provider_unavailable',True),
+}
+_REQUEST_ID_HEADERS=('x-request-id','request-id')
+
+def classify_transport_error(exc):
+    """Sanitized provider-call failure. Missing status stays unknown."""
+    code=getattr(exc,'code',None)
+    if type(code) is not int: code=None
+    category,transient=_HTTP_CATEGORY.get(code,('unknown',None))
+    info={'transport':'http','category':category,'transient':transient}
+    if code is not None: info['status_code']=code
+    request_id=_request_id(getattr(exc,'headers',None))
+    if request_id: info['request_id']=request_id
+    return info
+
+def _request_id(headers):
+    if headers is None: return None
+    for name in _REQUEST_ID_HEADERS:
+        try: value=headers.get(name) if hasattr(headers,'get') else None
+        except Exception: value=None
+        if isinstance(value,str) and 1<=len(value)<=80 and all(ch.isalnum() or ch in '-_.' for ch in value):
+            return value
+    return None
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl): return None
 
@@ -63,7 +90,7 @@ class Grok:
             raw=r.read(2_000_001)
             if len(raw)>2_000_000: raise ModelError('oversized API response')
             return json.loads(raw)
-    def call(self,agent,payload,history=None,**kw):
+    def call(self,agent,payload,history=None,role=None,**kw):
         if self.calls>=self.cfg.max_model_calls: raise ModelError('model call budget exhausted')
         remaining=self.cfg.run_deadline_seconds-(time.monotonic()-self.started)
         if remaining<=0: raise ModelError('run deadline exceeded')
@@ -78,8 +105,11 @@ class Grok:
         try:
             r=self.transport(body,min(remaining,self.cfg.timeout_seconds))
         except Exception as e:
-            self.trace('model_failure',error_type=type(e).__name__,attempt=self.calls)
-            raise ModelError('model request failed: '+type(e).__name__) from None
+            info=classify_transport_error(e)
+            info['attempt']=self.calls
+            if role: info['role']=role
+            self.trace('model_failure',error_type=type(e).__name__,**{key:value for key,value in info.items() if value is not None or key=='transient'})
+            raise ModelError('model request failed: '+type(e).__name__,info) from None
         if not isinstance(r,dict) or r.get('status')!='completed' or not isinstance(r.get('output'),list) or not isinstance(r.get('id'),str): raise ModelError('invalid or incomplete model response')
         usage=r.get('usage') or {}
         # Only numeric metering fields, not arbitrary provider response content.
@@ -90,16 +120,16 @@ class Grok:
     @staticmethod
     def text(r):
         return ''.join(c['text'] for i in r['output'] if i.get('type')=='message' for c in i.get('content',[]) if c.get('type')=='output_text' and isinstance(c.get('text'),str))
-    def structured(self,agent,payload,cls):
-        r,_=self.call(agent,payload,text={'format':{'type':'json_schema','name':cls.__name__,'strict':True,'schema':cls.model_json_schema()}})
+    def structured(self,agent,payload,cls,role=None):
+        r,_=self.call(agent,payload,role=role,text={'format':{'type':'json_schema','name':cls.__name__,'strict':True,'schema':cls.model_json_schema()}})
         if any(x.get('type')=='function_call' for x in r['output']): raise ModelError('unexpected tool request')
         try: return cls.model_validate_json(self.text(r))
         except Exception: raise ModelError('invalid structured model output') from None
     def extract(self,evidence,feedback=None):
-        return self.structured(EXTRACT_AGENT,extract_payload(evidence,feedback),Invoice)
+        return self.structured(EXTRACT_AGENT,extract_payload(evidence,feedback),Invoice,role='extraction')
     def lookup_request(self,items):
         self.lookup_tools=[{'type':'function','name':'lookup_inventory','description':'Read stock for the current invoice only','parameters':Lookup.model_json_schema(),'strict':True}]
-        r,messages=self.call('Request exactly one lookup_inventory call containing all distinct supplied item names. Do not change names. Once results arrive, acknowledge receipt; application code makes the stock decision.',{'items':items},tools=self.lookup_tools,parallel_tool_calls=False,tool_choice={'type':'function','name':'lookup_inventory'})
+        r,messages=self.call('Request exactly one lookup_inventory call containing all distinct supplied item names. Do not change names. Once results arrive, acknowledge receipt; application code makes the stock decision.',{'items':items},role='validation',tools=self.lookup_tools,parallel_tool_calls=False,tool_choice={'type':'function','name':'lookup_inventory'})
         calls=[x for x in r['output'] if x.get('type')=='function_call']
         if len(calls)!=1: raise ModelError('expected one inventory tool request')
         c=calls[0]
@@ -110,11 +140,11 @@ class Grok:
     def lookup_complete(self,result,call_id):
         if not self.history or call_id!=self.pending_id: raise ModelError('tool continuation ID mismatch')
         history=self.history+[{'type':'function_call_output','call_id':call_id,'output':json.dumps(result)}]
-        r,_=self.call('',None,history=history,tools=self.lookup_tools,tool_choice='none')
+        r,_=self.call('',None,history=history,role='validation',tools=self.lookup_tools,tool_choice='none')
         self.history=None;self.pending_id=None
         if any(x.get('type')=='function_call' for x in r['output']): raise ModelError('unexpected additional tool call')
         self.trace('tool_result_delivered',call_id=call_id)
     def opinion(self,payload):
-        return self.structured('Recommend approve, reject, or hold from the supplied invoice, inventory rows, and policy rules. No precomputed verdict is provided. Cite only supplied evidence identifiers. Stock and amount claims must match the supplied rows. Hold when the amount is above the threshold or the record is uncertain. Do not request payment.',payload,Opinion)
+        return self.structured('Recommend approve, reject, or hold from the supplied invoice, inventory rows, and policy rules. No precomputed verdict is provided. Cite only supplied evidence identifiers. Stock and amount claims must match the supplied rows. Hold when the amount is above the threshold or the record is uncertain. Do not request payment.',payload,Opinion,role='approval')
     def critique(self,payload):
-        return self.structured('Apply the supplied policy rules to the invoice and inventory yourself. Then compare that conclusion with the approval recommendation. Reject an approval that contradicts the inventory rows or the threshold. Cite only supplied evidence identifiers. Do not request payment.',payload,Critique)
+        return self.structured('Apply the supplied policy rules to the invoice and inventory yourself. Then compare that conclusion with the approval recommendation. Reject an approval that contradicts the inventory rows or the threshold. Cite only supplied evidence identifiers. Do not request payment.',payload,Critique,role='critique')

@@ -1,20 +1,19 @@
-"""Scoped function registry and atomic simulated payment ledger."""
-import json, hashlib, sqlite3, uuid, time
+"""Scoped function registry. Financial identity and payment live in acme.ledger."""
+import sqlite3, time
 from .contracts import Lookup, Stock, AccessError, InputError
-from .evidence import stamp
+from .ledger import canonical_fingerprint, prepare
 SEED={'WidgetA':15,'WidgetB':10,'GadgetX':5,'FakeItem':0}
 
 def setup(db):
     db.execute('CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER NOT NULL CHECK(stock>=0))')
     db.execute('CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT)')
-    db.execute('CREATE TABLE IF NOT EXISTS payments (invoice_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, payment_id TEXT NOT NULL, created TEXT NOT NULL, amount TEXT NOT NULL)')
-    db.execute('CREATE TABLE IF NOT EXISTS seen (invoice_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, source_id TEXT NOT NULL)')
+    prepare(db)
     with db:
         if not db.execute("SELECT 1 FROM metadata WHERE key='seeded'").fetchone():
-            db.executemany('INSERT OR IGNORE INTO inventory VALUES (?,?)',SEED.items())
+            db.executemany('INSERT OR IGNORE INTO inventory VALUES (?,?)', SEED.items())
             db.execute("INSERT INTO metadata VALUES ('seeded','v1')")
 
-def fingerprint(invoice): return hashlib.sha256(json.dumps(invoice,sort_keys=True).encode()).hexdigest()
+def fingerprint(invoice): return canonical_fingerprint(invoice)
 
 def lookup_inventory(db,args):
     records=[]
@@ -46,21 +45,10 @@ class Registry:
         return result
 
 def identity(db,invoice,sid):
-    fp=fingerprint(invoice); iid=invoice['invoice_id'].casefold()
-    with db:
-        db.execute('INSERT OR IGNORE INTO seen VALUES (?,?,?)',(iid,fp,sid))
-        row=db.execute('SELECT fingerprint FROM seen WHERE invoice_id=?',(iid,)).fetchone()
-    return iid,fp,row[0]==fp
+    from .ledger import register
+    record=register(db,invoice,sid)
+    return record['obligation_id'], record['fingerprint'], bool(record['consistent'] and not record['collision'])
 
 def mock_payment(db,invoice,iid,fp,authorized,trace):
     if authorized is not True: raise AccessError('payment gate closed')
-    # Atomic unique key; no external banking connection exists.
-    pid='mock-'+uuid.uuid4().hex; cid=uuid.uuid4().hex
-    with db:
-        row=db.execute('SELECT fingerprint,payment_id FROM payments WHERE invoice_id=?',(iid,)).fetchone()
-        if row:
-            if row[0]!=fp: raise AccessError('payment identity conflict')
-            return {'status':'already_paid','payment_id':row[1]}
-        db.execute('INSERT INTO payments VALUES (?,?,?,?,?)',(iid,fp,pid,stamp(),invoice['amount']))
-    trace('tool_completed',role='executor',tool='mock_payment',call_id=cid)
-    return {'status':'simulated_success','payment_id':pid,'call_id':cid}
+    raise AccessError('payment is only created by the application ledger transaction')

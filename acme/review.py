@@ -64,9 +64,14 @@ def mandatory_outcome(invoice, inventory, consistent, threshold):
         return 'hold','high_value_review',['high_value_manual_review']
     return 'allow','all_checks_pass',[]
 
+def _clone(value):
+    if isinstance(value, dict): return {key:_clone(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)): return [_clone(item) for item in value]
+    return value
+
 def approval_view(invoice, inventory, field_evidence, policy, evidence, identity):
     """Role payload. Policy rules are included. The mandatory verdict is not."""
-    payload={'invoice':invoice,'inventory':inventory,'field_evidence':field_evidence,'policy':policy,'evidence':evidence,'identity':identity}
+    payload={'invoice':_clone(invoice),'inventory':_clone(inventory),'field_evidence':_clone(field_evidence),'policy':_clone(policy),'evidence':_clone(evidence),'identity':_clone(identity)}
     if contains_leak(payload): raise InputError('approval evidence contained a forbidden verdict field')
     return payload
 
@@ -126,7 +131,8 @@ def assessment(opinion, critique, evidence, inventory, invoice):
     """Whether the agents' pair is usable. This does not authorize payment."""
     catalog={item['id'] for item in evidence}
     if set(opinion.evidence_ids)-catalog or set(critique.evidence_ids)-catalog: return False,'unsupported_evidence'
-    if any(ref not in RULES for ref in opinion.rule_refs+critique.rule_refs): return False,'unsupported_claim'
+    # An unlisted rule blocks an approval citation. It does not veto a fact-matching rejection.
+    if (opinion.decision=='approve' and any(ref not in RULES for ref in opinion.rule_refs)) or (critique.disposition=='approve' and any(ref not in RULES for ref in critique.rule_refs)): return False,'unsupported_claim'
     if not _claims_ok(opinion,inventory,invoice): return False,'unsupported_claim'
     for decision, ids, rules in ((opinion.decision, opinion.evidence_ids, opinion.rule_refs), (critique.disposition, critique.evidence_ids, critique.rule_refs)):
         problem=_payment_coverage(decision, ids, rules, evidence)

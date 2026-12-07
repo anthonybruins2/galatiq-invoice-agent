@@ -180,7 +180,163 @@ Independent reinspection accepted Milestone C within its tested offline and mock
 | Live API calls | None |
 | Original assessment invoices | Not opened |
 
-Acceptance covers the synthetic offline workflow and mocked transport tests. It does not live-verify approval or critique. Raw untrusted model feedback remains in diagnostic traces; Milestone D must address log minimization, sanitization, and unnecessary disclosure. Milestone E must distinguish an injected mock transport from genuine provider execution, and it must verify actual Grok approval and critique behavior, structured-output compatibility, and evidence-coverage compliance. Full live invoice processing and original assessment invoice evaluation remain unverified. A passing suite is not a production or savings claim.
+Acceptance covers the synthetic offline workflow and mocked transport tests. It does not live-verify approval or critique. At this acceptance, raw untrusted model feedback remained in diagnostic traces. Milestone D, recorded below, removes that text from ordinary results and run traces. Milestone E must distinguish an injected mock transport from genuine provider execution, and it must verify actual Grok approval and critique behavior, structured-output compatibility, and evidence-coverage compliance. Full live invoice processing and original assessment invoice evaluation remain unverified. A passing suite is not a production or savings claim.
+
+## Milestone D financial integrity
+
+Milestone D adds vendor-scoped obligations, collision holds, authorized unpaid revisions, and a `BEGIN IMMEDIATE` payment transaction. The expected rows were written in `docs/milestone_d_expected_outcomes.md` before the behavior change. This run is offline. It does not revise the Milestone B or Milestone C acceptance tables, and it does not call the provider.
+
+| Measure | Denominator | Observed |
+|---|---|---|
+| Historical regression tests | 155 tests accepted with Milestone C | 155/155 preserved inside the 172-test run |
+| New Milestone D tests | 17 tests covering the 28 specified scenarios | 17/17 passed in 6.25s |
+| Independent Milestone B and C audits | 25 tests | 25/25 passed in 3.86s |
+| Complete suite | 172 tests | 172 passed in 24.29s |
+| Original demonstration | 6 dispositions | 6/6 |
+| File formats | TXT, CSV, XML, PDF, JSON | 5/5 on the demonstration and the existing format tests |
+| Duplicate payments in the negative D cases | resubmission, cross-format, changed content, collision, unauthorized revision, revoked source, rollback, lock | 0 |
+| Unauthorized revision payments | unpaid revision, reused authorization, superseded prior, paid revision | 0 |
+| Payments from a revoked or inactive source | pre-revoked source and revocation before commit | 0 |
+| Incorrect collision payments | different vendor labels, including a punctuation change | 0 |
+| Concurrent workers and committed payments | 2 same-document, 2 cross-format, 2 revisions, 2 vendor labels | 1, 1, at most 1, and 1 plus a collision hold |
+| Rollback before insert | 1 injected failure, then 1 retry | 0 rows after the failure; 1 row after the retry |
+| Raw feedback or synthetic secret in the result and run trace | 1 tampered model response | 0 occurrences; the tampered amount did not pay |
+| Legacy migration | 1 synthetic version-1 payment | payment id and amount preserved, `vendor_key` null, no second payment for that invoice id |
+
+Local demonstration timings were 156.66, 43.50, 40.20, 42.92, 34.34, and 17.62 ms. They are process times, not provider latency. A model that changed the payload amount was held and did not create a payment. Two different invoice ids for one vendor both paid, so the new controls did not hold every invoice. No production or savings claim follows from these rows.
+
+### Independent Milestone D audit
+
+The file `tests/test_milestone_d_independent_audit.py` was run before these corrections. SHA-256 `c93c30cfdd5225a7f6162b61e69eebe13b3116541d3a4955e228885c3643297d`. Local result: 6 failed, 1 passed in 2.60 seconds. The passing case was the post-insert, pre-commit payment rollback. The failures were: a source scope change to `foreign:invoice` still paid; a future effective date of `2099-01-01` still paid; an authorized revision paid after its prior source was revoked; a fullwidth historical invoice id did not block the normalized resubmission; an injected migration failure left the original payment outside the restored `payments` table; and a synthetic credential in `Opinion.unresolved` remained in the result JSON.
+
+After the corrections, on the same unchanged file: 7 passed in 3.19 seconds. The four financial challenges created 0 payments. The credential marker was absent from the result. The failed migration left the historical payment in the original `payments` table, and a retry preserved that one payment. The post-insert rollback still held with 0 rows and the following retry created 1 payment.
+
+The complete suite after the corrections is 181 passed in 18.62 seconds. That includes the historical 172, the 7 independent Milestone D tests, and 2 focused migration tests. Independent Milestone B and C audits remained 25/25 in 3.14 seconds. The demonstration remained 6/6, with timings 90.45, 36.41, 35.36, 39.86, 30.55, and 15.84 ms. `pip check` reported no broken requirements. This is still offline. It does not live-verify the invoice workflow.
+
+### Revision representation
+
+`tests/test_milestone_d_revision_representation.py`, SHA-256 `27ad5c767cf4fee585dc03d30989fabe925e9ce631b14101ee5b4c59aaa00d02`, was run before the lookup change. Local result: 1 failed, 1 passed in 1.66 seconds. The eligible prior paid its JSON equivalent. The revoked prior held the revised TXT and then paid the equivalent JSON, because the payment transaction looked up the authorization by the incoming source hash.
+
+The lookup now uses the active version's stored source and fingerprint. After that change the same file passed 2/2. The revoked-prior JSON created 0 payments. The eligible-prior JSON created 1 payment, and the revised TXT then returned duplicate with the count still 1. The complete suite was 183 passed in 21.13 seconds. The demonstration remained 6/6, with timings 86.87, 37.99, 35.76, 37.19, 37.31, and 13.71 ms. All five independent test files were unchanged.
+
+## Milestone D acceptance
+
+Accepted on 6 December 2026 within the tested offline and mocked scope. This acceptance run did not call the provider and did not open the original assessment invoices.
+
+| Measure | Result |
+|---|---|
+| Revision representation file, unchanged | 2 passed in 1.97 seconds |
+| Complete regression suite | 183 passed in 18.88 seconds |
+| Original demonstration | 6/6: four clean formats `paid_mock` at 89.08, 35.57, 35.27, and 36.51 ms; `mismatch.json` `rejected` / `stock_mismatch` at 27.68 ms; second `clean.txt` `duplicate` at 13.51 ms |
+| HEAD | `2fb18aa`; Milestone D remains uncommitted |
+
+The financial rules exercised by that suite and demonstration remain in force: unknown items, zero stock, quantity above stock, and nonpositive quantity reject; an amount strictly above $10,000 holds; $10,000.00 follows the ordinary rules; a duplicate does not pay again; a revised version is payable only when the authorization stored for that version is still eligible. Equivalent document bytes do not create a second obligation or bypass a revoked prior source. This is not live verification and not a production or savings claim.
+
+## Milestone E preparation
+
+Milestone E is prepared and not executed. No live request was sent for this step. The expected dispositions and the private operator commands are in `docs/milestone_e_expected_outcomes.md`. An injected or mocked transport remains separate from a provider response. A live failure stays `held` with `model_failure` and does not switch to the offline substitute. Original assessment invoices are not part of this run.
+
+## Milestone E first live run
+
+Operator-supplied execution on 6 December 2026, from Visual Studio Code, using a fresh ledger. These figures are the first run. Later runs do not replace them. The terminal summary and the saved result files agree. The inspected files are `clean.json` and `mismatch.json` under `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-e-20261206-225820-343\results`. The payment id in `clean.json` is `mock-39b0276e7b49416995ea8e2418eab85d`. This is not a raw provider body. The workflow trace records response ids, latency, and numeric usage only.
+
+| Invoice | Mode | Status | Reasons | Payment | Model calls | Provider responses | Provider latency | Tokens | Cost ticks | API cost |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `clean.txt` | `grok_live` | `paid_mock` | none | `simulated_success`, one row | 7 | 7 | 20,958 ms | 18,586 | 357,120,000 | $0.035712 |
+| `mismatch.json` | `grok_live` | `held` | `stock_mismatch`, `unsupported_claim`, `verification_disagreement` | none | 7 | 7 | 19,417 ms | 18,422 | 335,680,000 | $0.033568 |
+
+The ledger contains one payment: invoice key `demo-001`, amount 125.00. Combined: 14 provider responses, 37,008 tokens, 40,375 ms of provider latency, and $0.069280 total, or $0.034640 average. Incorrect simulated payments: 0. Cost is ticks divided by 10,000,000,000.
+
+The clean trace shows verified fields DEMO-001, Example Supplier, $125.00, due 2027-01-15, and WidgetA quantity 2. Retrieval was complete. `lookup_inventory` returned WidgetA stock 15 against requested 2, and the call id matched through `tool_result_delivered`. The first review pair was not supported (`unsupported_claim`); one correction ran; the second pair approved with both roles citing the invoice source, inventory snapshot, inventory row, policy, and identity, plus `inventory-eligibility`, `high-value-threshold`, and `evidence-support`. Policy was allow. The seven responses are extraction, the tool request, the tool continuation, and two review rounds.
+
+The mismatch trace shows verified fields DEMO-002, Example Supplier, 500.00, due 2027-01-15, and GadgetX quantity 20. Retrieval was complete. Inventory returned GadgetX stock 5 against requested 20. Policy outcome is `reject` / `validation_failed`, so the stock failure was established before the agents spoke. Both final recommendations are `reject` with reason `validation_failed`, the matching stock claim, and the amount 500.00. The saved critique `rule_refs` list is empty after the allowlist filter, while the approval retains the three application rules. `assessment` returns `unsupported_claim` when a cited rule is outside that allowlist. The final disposition reason is `unsupported_claim`, and the workflow then adds `verification_disagreement` for every unsupported pair. That is one correction cycle, the same seven-call shape as the clean invoice, and the second pair still failed the rule check. No payment row was created.
+
+The pre-run expectation said this invoice would be `rejected`. The accepted Milestone C rule instead holds when the agent pair is not supported, including a zero-stock approval that never supplies claims (`test_verifier_exhausted`). The live pair was not that case: the facts and both reject recommendations agree, and the block is the critique's rule name. That citation check was applied to a non-payment decision and prevented the mandatory rejection from being recorded.
+
+## Milestone E citation correction
+
+After the first-run record above, `assessment` treats a rule name outside the application set as a block only when that role's decision is `approve`. A fact-matching `reject` is no longer held for that citation alone. The workflow still holds an unsupported pair before it records a mandatory rejection, so an approval that lacks claims, cites a false stock figure, or cites an unlisted rule stays unpaid. The focused regression failed on the previous code (`held` against the expected `rejected`) and then passed. The full suite is 185 passed in 29.58 seconds, which keeps the prior 183 and adds these two cases. The six-case demonstration is 6/6: the four clean files `paid_mock`, `mismatch.json` `rejected` with `stock_mismatch`, and the repeated clean file `duplicate`. This correction is offline-verified. It does not replace the first live numbers. The paragraph records the state before the second live run.
+
+## Milestone E second live run and acceptance
+
+Operator-supplied second execution on 6 December 2026, from Visual Studio Code, on a new ledger. The inspected files are `clean.json` and `mismatch.json` under `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-e-2-20261206-231211-411\results`. The ledger database in that directory was queried separately. These figures do not replace the first-run table above.
+
+| Invoice | Inspected mode | Inspected status | Inspected reasons | Inspected payment | Calls | Provider responses | Provider latency | Tokens | Cost ticks |
+|---|---|---|---|---|---|---|---|---|---|
+| `clean.txt` | `grok_live` | `paid_mock` | none | `simulated_success`, `mock-391647feaabc4e1a94e297cff79d9007` | 7 | 7 | 30,836 ms | 19,237 | 386,460,000 |
+| `mismatch.json` | `grok_live` | `rejected` | `stock_mismatch` | none | 5 | 5 | 14,437 ms | 11,814 | 200,280,000 |
+
+The operator summary and the inspected files agree on disposition, policy, vendor, amount, due date, item, quantity, stock, evidence coverage, both role outcomes, correction counts, provider counts, latency, tokens, and cost ticks. API cost is ticks divided by 10,000,000,000: $0.038646 and $0.020028. Combined inspected totals are 12 provider responses, 31,051 tokens, 45,273 ms, and $0.058674. The operator's average latency of 22,636.5 ms and average cost of $0.029337 follow from those totals. One correction cycle is the clean invoice. The mismatch invoice has correction count 0.
+
+Clean evidence: six verified fields at `line:1`, `line:2`, `line:3`, `line:4`, and `line:6` for WidgetA and quantity 2. Inventory source `sqlite:inventory/item=WidgetA`, stock 15, requested 2, call id `call-c7b386c4-3660-4a2d-a30e-2b1e71cc4c08-0`. Approval and critique both approve, both cite the invoice source, policy, inventory snapshot, inventory row, and identity, and both cite `inventory-eligibility`, `high-value-threshold`, and `evidence-support`. Policy is allow / `all_checks_pass`. End-to-end application time in the result is 31,086.69 ms, which is separate from the 30,836 ms of provider latency.
+
+Mismatch evidence: six verified JSON paths for DEMO-002, Example Supplier, 500.00, due 2027-01-15, and GadgetX quantity 20. Inventory source `sqlite:inventory/item=GadgetX`, stock 5, requested 20. Both roles reject with `validation_failed`, matching stock and amount claims, the same five evidence ids, empty saved `rule_refs`, and no discrepancies. Policy is reject / `validation_failed`. The saved empty rule lists are what the sanitizer kept. For a rejection, an empty list is allowed, and a name outside the allowlist would also be removed before display. The disposition itself is `rejected` with only `stock_mismatch`.
+
+The ledger query returned one row: invoice key `demo-001`, amount 125.00, payment id `mock-391647feaabc4e1a94e297cff79d9007`. Incorrect simulated payments: 0. The result identity snapshot still says `unpaid` because it is taken before the payment insert. The payment object and the ledger row are the payment record.
+
+Milestone E is accepted within this tested live synthetic scope: two synthetic invoices, genuine `grok_live` provider responses, one simulated payment, and no payment on the stock mismatch. The original twenty assessment invoices were not evaluated. This is not a production-accuracy result. The 4 December connectivity probe remains a separate checkpoint.
+
+## Pre-interface baseline
+
+Recorded on 6 December 2026 before the Streamlit interface, on branch `development` at HEAD `2fb18aa`. The working tree already contained the uncommitted Milestone D and Milestone E changes. The suite was 185 passed in 19.03 seconds. The demonstration was 6/6: `clean.txt` `paid_mock` 131.61 ms, `clean.csv` `paid_mock` 54.82 ms, `clean.xml` `paid_mock` 45.33 ms, `clean.pdf` `paid_mock` 44.11 ms, `mismatch.json` `rejected` / `stock_mismatch` 35.43 ms, and the second `clean.txt` `duplicate` 21.09 ms.
+
+## Milestone F interface
+
+ACME Invoice Intelligence is a Streamlit 1.68.0 screen over `Workflow.run`. Offline Demonstration is the default. Grok Live is an explicit selection and still uses the Grok adapter, with no offline substitute. Uploads are copied under the selected runtime and that directory is the approved invoice root for the run. The ledger, not session state, is the payment record.
+
+After the interface tests, the suite was 194 passed in 44.05 seconds. That includes the previous 185. The new file covers initialization, the default mode, workflow invocation, single and multiple invoices, evidence and inventory rendering data, role outcomes, batch metrics, duplicate receipts, a rerun and a repeated submission, an invalid upload, live labeling without a provider call, JSON and CSV export, and unavailable provider metrics. The demonstration remained 6/6: `clean.txt` `paid_mock` 174.88 ms, `clean.csv` `paid_mock` 61.18 ms, `clean.xml` `paid_mock` 59.78 ms, `clean.pdf` `paid_mock` 216.81 ms, `mismatch.json` `rejected` / `stock_mismatch` 45.03 ms, and the second `clean.txt` `duplicate` 23.10 ms. No live request was sent for this milestone. Launch and reading instructions are in `docs/milestone_f_interface.md`.
+
+## Milestone F manual offline acceptance
+
+Operator-observed browser acceptance on 7 December 2026, from Visual Studio Code. The runtime is `%LOCALAPPDATA%\acme-invoice-agent\runtime\interface-acceptance-01`. The reviewed exports are the operator's `invoice-results.json` and `invoice-results.csv`. This is offline interface acceptance. Live interface acceptance remains outstanding. The figures below do not replace Milestone E.
+
+The inspected ledger contains one payment: invoice key `demo-001`, amount 125.00, payment id `mock-1c54e157486d455c983f51c7a7efaa89`. The JSON export matches the operator summary for both invoices: `offline_mock`, DEMO-001 `paid_mock` at 222.42 ms with WidgetA 2 against stock 15, and DEMO-002 `rejected` / `stock_mismatch` at 39.88 ms with GadgetX 20 against stock 5. Each export has six verified field rows, five model calls, zero corrections, and provider metrics left unavailable. The CSV carries the same identifiers, vendors, machine-readable amounts, modes, dispositions, and payment id. No credential text was present in either file. The two application times sum to 262.30 ms and average 131.15 ms.
+
+The same runtime also contains later run records: one `duplicate` with no reason codes, a second `rejected` / `stock_mismatch`, and one `held` / `input_or_evidence_gap` for `uploads/acme-unsupported-test.bin`. Those records agree with the operator's second submission and unsupported-file check. The ledger was not given a second payment row. The minimized run files do not repeat the receipt body. The payment id above is the one stored in the ledger and in the first export.
+
+Milestone F offline functional acceptance is complete for this synthetic browser session. It is not a live Grok result and not an evaluation of the original twenty invoices.
+
+## Milestone F presentation refinement
+
+After that acceptance record, the screen was refined without changing extraction, orchestration, policy, identity, or the ledger. Amounts display as USD while exports keep the original amount strings. Evidence coverage counts the recorded field instances. Provider measurements stay unavailable when no provider usage was recorded. The current batch and the persistent ledger are separate totals. A duplicate adds nothing to the new payment amount. The identity block is labeled as a pre-payment snapshot.
+
+The focused presentation file passed 5 tests. The full suite was 199 passed in 38.36 seconds, which keeps the prior 194. The demonstration was 6/6: `clean.txt` `paid_mock` 188.19 ms, `clean.csv` `paid_mock` 70.51 ms, `clean.xml` `paid_mock` 66.13 ms, `clean.pdf` `paid_mock` 72.45 ms, `mismatch.json` `rejected` / `stock_mismatch` 54.73 ms, and the second `clean.txt` `duplicate` 25.59 ms. No live request was sent. The live interface procedure is in `docs/milestone_f_interface.md`.
+
+## Milestone F.5 first live interface batch
+
+Operator-supplied live interface batch on 7 December 2026. It did not pass. These figures do not replace the accepted Milestone E CLI results or the offline interface acceptance. Milestone F.5 remains unaccepted.
+
+The inspected runtime is `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-f-live-20261207-011304-011`. Its config selects `grok-4.7`, allows external evidence, and points `runtime_dir` at that directory's `ledger`. The two reported run files are `854c33ccd5474b7e8691b7f9ec654b21.json` and `54a7968fa6174d0d9e006485d5a973e3.json`.
+
+| Run | File from the operator | Mode | Status | Reason | Model calls | Recorded provider responses | Application time |
+|---|---|---|---|---|---|---|---|
+| `854c33ccd5474b7e8691b7f9ec654b21` | `1-clean.txt` | `grok_live` | `held` | `model_failure` | 5 | 4 | 10,323.42 ms |
+| `54a7968fa6174d0d9e006485d5a973e3` | `2-mismatch.json` | `grok_live` | `held` | `model_failure` | 2 | none | 302.33 ms |
+
+The clean trace completed extraction, both inventory calls, and an approval recommendation of `approve` / `all_checks_pass`. The fifth call, the critique request, recorded `model_failure` with `error_type` `HTTPError` and attempt 5. No critique recommendation was stored. The recorded provider usage on the four completed responses is 8,802 tokens, 10,139 ms, and 152,160,000 ticks, which is $0.015216. The mismatch trace failed on the first extraction call, recorded an ingestion `correction_requested`, and failed again on the second extraction call. Both events are `HTTPError`. No provider response or usage was stored. Its correction counter stayed 0 because that counter counts review corrections, not the extraction repeat.
+
+Neither run file contains an HTTP status code, a provider request id, or a response body. The adapter kept only the exception class name. The underlying HTTP cause cannot be reconstructed. Each failed call returned in roughly 130 to 160 ms, so it was not the 30-second socket timeout. That timing does not identify rate limiting, billing, authentication, or request validation.
+
+The ledger has one row: `demo-001`, 125.00, `mock-f4a69a77c5b34fe3bf5e4cf33797d04e`, created `2026-12-07T07:20:40.423835+00:00`. The only `paid_mock` run in this directory, `54664555db5240bba9cfe594d1e23d83`, is `grok_live` and completed at `2026-12-07T07:20:40.435676+00:00`. Its minimized trace does not store the receipt id. The association is that timestamp, the single ledger row, and the clean-fixture source hash. The two held runs started after that payment and did not add a row. This directory already contained earlier live attempts, so the reported batch was not the first execution on an empty ledger. The ledger was not modified.
+
+After that record, future HTTP failures keep a sanitized status, category, role, attempt, and request id when the exception actually has them. A permanent or unknown HTTP failure does not start the extraction repeat. A confirmed transient status may use that existing one repeat. A completed approval stays on the result if a later critique call fails. The screen labels stage progress and labels incomplete provider totals as recorded partial totals. The focused file passed 8 tests. The suite was 207 passed in 39.56 seconds, which keeps the prior 199. The demonstration was 6/6: `clean.txt` `paid_mock` 164.97 ms, `clean.csv` `paid_mock` 57.96 ms, `clean.xml` `paid_mock` 57.21 ms, `clean.pdf` `paid_mock` 61.56 ms, `mismatch.json` `rejected` / `stock_mismatch` 42.34 ms, and the second `clean.txt` `duplicate` 18.73 ms. No live request was sent for the diagnostic change. The controlled retest below accepts Milestone F. It does not identify the HTTP cause of this failed batch.
+
+## Milestone F live interface acceptance
+
+Operator-supplied live interface retest on 7 December 2026. The local runtime is `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-f-live-retest-20261207-015329-004`. It contains two run files, one ledger row, and no credential in `milestone-f-live.json`. The config selects `grok-4.7` and allows external evidence. The reviewed exports are `invoice-results (2).json`, `invoice-results (2).csv`, `batch-summary (1).json`, and `batch-summary (1).csv`. The JSON invoice export has evidence, inventory, agent decisions, stages, provider measurements, and failure fields. The invoice CSV has two records and 24 columns. The batch CSV has one record and 18 columns. No credential pattern was present in the four files.
+
+The minimized run files independently record mode, disposition, reason codes, provider responses, tokens, cost ticks, and provider latency. The ledger independently records the receipt. Application processing time, vendor, amount, evidence counts, and the payment id inside a run file are not in the minimized trace. Those values below are the reconciled export, and the payment id and amount also match the ledger.
+
+| Invoice | Run | Local trace | Export and ledger |
+|---|---|---|---|
+| `clean.txt`, DEMO-001 | `a23c325c09034885b4ebf632396e68a8` | `grok_live`, `paid_mock`, 7 provider responses, 18,789 tokens, 389,140,000 ticks, 25,042 ms, one approval correction, no provider failure | `paid_mock`, $125.00, WidgetA 2 against 15, 6 verified fields, policy `allow` / `all_checks_pass`, application time 25,259.98 ms, receipt `mock-f27566cb02a946d482abbed779381976` |
+| `mismatch.json`, DEMO-002 | `308dc8e3b07e4bbcb58142675b5a7f99` | `grok_live`, `rejected` / `stock_mismatch`, 5 provider responses, 12,024 tokens, 227,320,000 ticks, 14,161 ms, no correction, no provider failure | `rejected`, $500.00, GadgetX 20 against 5, 6 verified fields, policy `reject` / `validation_failed`, application time 14,208.59 ms, no payment |
+
+The ledger has one row: `demo-001`, 125.00, `mock-f27566cb02a946d482abbed779381976`, created `2026-12-07T07:57:33.862282+00:00`. The batch export records 2 processed, 1 new simulated payment of $125.00, 1 rejection, 0 held, 0 duplicate, 12 provider responses, 30,813 tokens, 616,460,000 ticks, and $0.061646. Both invoices are labeled `complete`. The average application time in the operator summary is 19,734.285 ms, and the average recorded API cost is $0.030823. Two synthetic invoices do not establish production accuracy or savings.
+
+Milestone F is accepted within this tested offline and live synthetic scope: the earlier offline browser session, the preserved failed live batch, the diagnostic correction, and this successful retest. The failed batch remains `held` / `model_failure` with an unknown HTTP status. The retest does not explain that failure. The original twenty assessment invoices were not evaluated.
+
+The acceptance checkpoint on this same implementation reconfirmed 207 passed in 39.21 seconds and the demonstration 6/6: `clean.txt` `paid_mock` 172.66 ms, `clean.csv` `paid_mock` 80.16 ms, `clean.xml` `paid_mock` 70.93 ms, `clean.pdf` `paid_mock` 71.47 ms, `mismatch.json` `rejected` / `stock_mismatch` 53.53 ms, and the second `clean.txt` `duplicate` 29.49 ms. No application behavior was changed for this checkpoint.
 
 ## Milestone A.1 live connectivity metrics
 
