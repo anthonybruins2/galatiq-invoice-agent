@@ -216,6 +216,10 @@ def summarize(records, key):
         'extraction_repeats':sum(record.get('extraction_repeats') or 0 for record in records),
         'application_time_ms':{'count':len(times),'total':None if not times else sum(times),'mean':None if not times else statistics.fmean(times),'minimum':None if not times else min(times),'maximum':None if not times else max(times),'median':percentile(times,50),'p90':percentile(times,90),'percentile_method':'linear interpolation at (n-1)*p/100'},
         'provider_metrics':'unavailable','provider_responses':sum(record.get('provider_responses') or 0 for record in records),
+        'workflow_model_calls':sum(record.get('model_calls') or 0 for record in records),
+        'provider_attempts':sum(record.get('provider_attempts') or 0 for record in records),
+        'provider_failures':sum(record.get('provider_failures') or 0 for record in records),
+        'rate_limit_wait_ms':round(sum(record.get('rate_limit_wait_ms') or 0 for record in records),1),
         'savings':'not calculated','rejected_or_held_amounts_are_savings':False,
     }
 
@@ -375,15 +379,20 @@ def _one_record(path, result, expected, keep_provider):
             'extraction_repeats':_trace_count(result,'correction_requested','ingestion'),
             'provider_responses':_trace_count(result,'provider_response_received'),'model_calls':result.get('model_calls'),
             'roles_agree':_roles_agree(result),'evidence_verified':verified,'evidence_total':total,
+            'provider_attempts':_trace_count(result,'provider_transmission_attempted'),
+            'provider_failures':_trace_count(result,'model_failure'),
+            'rate_limit_wait_ms':result.get('rate_limit_wait_ms') or 0,
             'extraction_complete':all(invoice.get(name) not in (None,'') for name in ('invoice_id','vendor','amount','due_date')) and bool(invoice.get('items')),
             'application_failure':result.get('status') is None,'error':result.get('error'),'run_id':result.get('run_id'),
             'expected':expected.get(path.name),'comparison':compare_document(result, expected.get(path.name))}
     if keep_provider: record['provider_events']=_provider_events(result)
     return record
 
-def run_batch(directory, key, runtime, invoice_root, mode='offline', model_factory=None, allow_external=False):
+def run_batch(directory, key, runtime, invoice_root, mode='offline', model_factory=None, allow_external=False, pace=None):
     from acme.workflow import Workflow
-    cfg=prepare_runtime(runtime).model_copy(update={'invoice_root':str(Path(invoice_root).resolve()),'runtime_dir':str(Path(runtime).resolve()),'allow_external_evidence':bool(allow_external)})
+    values={'invoice_root':str(Path(invoice_root).resolve()),'runtime_dir':str(Path(runtime).resolve()),'allow_external_evidence':bool(allow_external)}
+    if pace: values.update(pace)
+    cfg=prepare_runtime(runtime).model_copy(update=values)
     expected={row['filename']:row for row in key.get('documents') or []}
     workflow=Workflow(cfg, 'offline' if mode=='offline' else 'grok', model_factory=model_factory)
     required='offline_mock' if mode=='offline' else 'grok_live'
@@ -471,14 +480,14 @@ def write_evaluation(directory, key_path, runtime, label='offline-evaluation'):
     (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
     return record
 
-def write_live_evaluation(directory, key_path, runtime, authorize=False, model_factory=None, label='live-evaluation'):
+def write_live_evaluation(directory, key_path, runtime, authorize=False, model_factory=None, label='live-evaluation', pace=None):
     """Opt-in live scoring. The frozen key is applied only after each workflow result returns."""
     if authorize is not True:
         raise SystemExit('Live evaluation is disabled. Re-run with --authorize-live-transmission only after a separate approval to send the public assessment documents. No invoice was processed.')
     key=load_key(key_path)
     output=Path(runtime)/'evaluation'
     if (output/'evaluation_record.json').exists(): raise SystemExit('This evaluation directory already has a record. No invoice was reprocessed.')
-    cfg,records=run_batch(directory, key, runtime, directory, mode='grok', model_factory=model_factory, allow_external=True)
+    cfg,records=run_batch(directory, key, runtime, directory, mode='grok', model_factory=model_factory, allow_external=True, pace=pace)
     output.mkdir(parents=True, exist_ok=True)
     metrics=summarize(records, key)
     payments=ledger_rows(runtime)
@@ -486,7 +495,7 @@ def write_live_evaluation(directory, key_path, runtime, authorize=False, model_f
             'dataset_manifest':dataset_manifest(directory),'key_path':str(Path(key_path).resolve()),'key_sha256':sha256(key_path),'key_id':key.get('key_id'),
             'processing_order':[item['filename'] for item in records],'mode':'grok_live','inventory_seed':SEED,
             'config':cfg.model_dump(),'metrics':metrics,'provider':aggregate_provider(records),'duplicate_receipts':duplicate_receipts(records),'ledger':payments,
-            'limitations':['The frozen key is scored locally after the workflow returns. It is not sent to the provider.','A missing provider token, latency, or cost meter stays null.','Provider metering is incomplete when an unsuccessful request has no usage record.','Rejected and held amounts are not savings.','This command transmits invoice text only when --authorize-live-transmission is present.','This is not an unseen held-out evaluation and it is not a production measurement.']}
+            'limitations':['The frozen key is scored locally after the workflow returns. It is not sent to the provider.','A missing provider token, latency, or cost meter stays null.','Provider metering is incomplete when an unsuccessful request has no usage record.','Rejected and held amounts are not savings.','This command transmits invoice text only when --authorize-live-transmission is present.','This is not an unseen held-out evaluation and it is not a production measurement.','Configured request and token windows are operator pacing controls. A zero value does not claim an account quota.','Application time includes in-document rate-limit waits. The separate rate-limit total also includes any cooldown before the next document starts.','A valid Retry-After above 600 seconds is not replaced by a shorter backoff. That document and later documents in the same instance are held without another send.']}
     (output/'evaluation_record.json').write_text(json.dumps(record, indent=2, default=str), encoding='utf-8')
     (output/'invoice_results.json').write_text(json.dumps(records, indent=2, default=str), encoding='utf-8')
     (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
@@ -501,7 +510,7 @@ def _summary_text(record):
     enhanced=metrics['enhanced']
     provider_line='Provider latency, tokens, and cost: unavailable.'
     if record.get('provider'): provider_line='Provider: '+json.dumps(record['provider'], default=str)
-    lines.extend(['', '## Time', f"Count {time['count']}; total {time['total']} ms; mean {time['mean']} ms; median {time['median']} ms; p90 {time['p90']} ms.", time['percentile_method'], provider_line, '', '## Original counts', 'False approvals: '+str(metrics['false_approvals'])+'. False rejections: '+str(metrics['false_rejections'])+'. Unexpected holds, excluding expected duplicates: '+str(metrics['unexpected_holds'])+'.', 'Unexpected holds, including expected duplicates: '+str(enhanced['unexpected_holds_including_expected_duplicates'])+'.', 'Missing required fields: '+str(enhanced['missing_required_fields'])+'. Incorrect populated fields: '+str(enhanced['incorrect_populated_fields'])+'.', 'Inventory stage: '+enhanced['inventory_stage_status']+f". Not reached {enhanced['inventory_not_reached']}; incorrect {enhanced['inventory_incorrect']}; correct {enhanced['inventory_correct']}.", 'Line items: '+json.dumps(enhanced['line_item_accuracy'], default=str)+'.', 'Payment amounts: '+json.dumps(enhanced['payment_amount_accuracy'], default=str)+'.', 'Currency: '+json.dumps(enhanced['currency_accuracy'], default=str)+'.', 'Hold reasons: '+json.dumps(enhanced['hold_reason_accuracy'], default=str)+'.', 'Obligation reconciliation: '+json.dumps(enhanced['obligation_reconciliation'], default=str)+'.', enhanced['evidence_denominator'], '', '## Ledger', json.dumps(record['ledger'], indent=2), '', 'Rejected and held amounts are not counted as savings.', 'Label: '+record.get('evaluation_label','')+'. This file is not an unseen held-out result unless a separate protocol says so.'])
+    lines.extend(['', '## Time', f"Count {time['count']}; total {time['total']} ms; mean {time['mean']} ms; median {time['median']} ms; p90 {time['p90']} ms.", time['percentile_method'], f"Workflow model calls {metrics.get('workflow_model_calls')}. Provider attempts {metrics.get('provider_attempts')}. Provider responses {metrics.get('provider_responses')}. Provider failures {metrics.get('provider_failures')}. Rate-limit waiting {metrics.get('rate_limit_wait_ms')} ms.", 'Application time includes in-document rate-limit waits. Batch cooldown before a document starts is part of rate-limit waiting and is outside that document application time. Provider latency counts completed responses only.', provider_line, '', '## Original counts', 'False approvals: '+str(metrics['false_approvals'])+'. False rejections: '+str(metrics['false_rejections'])+'. Unexpected holds, excluding expected duplicates: '+str(metrics['unexpected_holds'])+'.', 'Unexpected holds, including expected duplicates: '+str(enhanced['unexpected_holds_including_expected_duplicates'])+'.', 'Missing required fields: '+str(enhanced['missing_required_fields'])+'. Incorrect populated fields: '+str(enhanced['incorrect_populated_fields'])+'.', 'Inventory stage: '+enhanced['inventory_stage_status']+f". Not reached {enhanced['inventory_not_reached']}; incorrect {enhanced['inventory_incorrect']}; correct {enhanced['inventory_correct']}.", 'Line items: '+json.dumps(enhanced['line_item_accuracy'], default=str)+'.', 'Payment amounts: '+json.dumps(enhanced['payment_amount_accuracy'], default=str)+'.', 'Currency: '+json.dumps(enhanced['currency_accuracy'], default=str)+'.', 'Hold reasons: '+json.dumps(enhanced['hold_reason_accuracy'], default=str)+'.', 'Obligation reconciliation: '+json.dumps(enhanced['obligation_reconciliation'], default=str)+'.', enhanced['evidence_denominator'], '', '## Ledger', json.dumps(record['ledger'], indent=2), '', 'Rejected and held amounts are not counted as savings.', 'Label: '+record.get('evaluation_label','')+'. This file is not an unseen held-out result unless a separate protocol says so.'])
     return '\n'.join(lines)+'\n'
 
 def main(argv=None):
@@ -517,6 +526,13 @@ def main(argv=None):
     live.add_argument('--invoice-dir', required=True); live.add_argument('--key', required=True); live.add_argument('--runtime', required=True)
     live.add_argument('--label', default='live-evaluation')
     live.add_argument('--authorize-live-transmission', action='store_true')
+    live.add_argument('--min-interval-seconds', type=float)
+    live.add_argument('--max-requests-per-window', type=int)
+    live.add_argument('--request-window-seconds', type=int)
+    live.add_argument('--max-tokens-per-window', type=int)
+    live.add_argument('--token-window-seconds', type=int)
+    live.add_argument('--backoff-seconds', type=float)
+    live.add_argument('--backoff-cap-seconds', type=float)
     args=parser.parse_args(argv)
     if args.command=='manifest':
         Path(args.output).write_text(json.dumps(dataset_manifest(args.invoice_dir, args.source_record), indent=2), encoding='utf-8')
@@ -525,7 +541,11 @@ def main(argv=None):
     elif args.command=='evaluate':
         write_evaluation(args.invoice_dir, args.key, args.runtime, args.label)
     else:
-        write_live_evaluation(args.invoice_dir, args.key, args.runtime, authorize=args.authorize_live_transmission, label=args.label)
+        pace={}
+        for flag, key in (('min_interval_seconds','min_request_interval_seconds'),('max_requests_per_window','max_requests_per_window'),('request_window_seconds','request_window_seconds'),('max_tokens_per_window','max_tokens_per_window'),('token_window_seconds','token_window_seconds'),('backoff_seconds','rate_limit_backoff_seconds'),('backoff_cap_seconds','rate_limit_backoff_cap_seconds')):
+            value=getattr(args, flag)
+            if value is not None: pace[key]=value
+        write_live_evaluation(args.invoice_dir, args.key, args.runtime, authorize=args.authorize_live_transmission, label=args.label, pace=pace or None)
     return 0
 
 if __name__=='__main__': raise SystemExit(main())

@@ -44,6 +44,14 @@ $runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-l
 .\.venv\Scripts\python.exe scripts\heldout_eval.py evaluate-live --invoice-dir data\invoices --key (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review-FROZEN.json') --runtime $runtime --label post-evaluation-corrective --authorize-live-transmission
 ```
 
+The second live run used `milestone-h-live-corrective-20261207-115300-789` and is preserved. A later paced run needs another new runtime. The numeric flags below are local scheduling parameters, not verified xAI account quotas. The token window stays unset until a reliable account limit is available. Zero does not claim a provider quota. `--min-interval-seconds 6` spaces requests. `--max-requests-per-window 10` is a local cap for a 60-second window. `--backoff-seconds 30` and `--backoff-cap-seconds 60` apply only when HTTP 429 arrives without a usable `Retry-After` header. A valid Retry-After above 600 seconds is not shortened into that backoff; the affected document is held. The provider timeout stays 30 seconds and the document deadline stays 180 seconds. Do not run this command until that transmission is separately authorized.
+
+```powershell
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-live-paced-$stamp"
+.\.venv\Scripts\python.exe scripts\heldout_eval.py evaluate-live --invoice-dir data\invoices --key (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review-FROZEN.json') --runtime $runtime --label post-evaluation-corrective --min-interval-seconds 6 --max-requests-per-window 10 --request-window-seconds 60 --max-tokens-per-window 0 --token-window-seconds 60 --backoff-seconds 30 --backoff-cap-seconds 60 --authorize-live-transmission
+```
+
 
 Do not run this plan until the operator authorizes it. Do not send the original files to a provider in the first run. Do not modify the files. Do not add a test or branch that names an original invoice id or its expected disposition.
 

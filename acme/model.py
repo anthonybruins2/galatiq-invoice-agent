@@ -3,6 +3,7 @@ import errno, json, os, socket, threading, time, uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from .contracts import InputError, ModelError, Opinion, Critique, Lookup, Invoice
+from .pace import RequestScheduler, parse_retry_after
 from .extraction import offline_extract, parse_label
 from .review import recommend, critique_of
 
@@ -64,7 +65,7 @@ def _temporary_transport(exc):
     if isinstance(reason, (TimeoutError, socket.timeout)): return True
     return isinstance(reason, OSError) and getattr(reason, 'errno', None) in _TRANSIENT_ERRNO
 
-def classify_transport_error(exc):
+def classify_transport_error(exc, now=None):
     """Sanitized provider-call failure. Missing status stays unknown."""
     code=getattr(exc,'code',None)
     if type(code) is not int: code=None
@@ -75,9 +76,18 @@ def classify_transport_error(exc):
     info={'transport':'http','category':category,'transient':transient}
     if code is not None: info['status_code']=code
     if isinstance(exc, URLError) and not isinstance(exc, HTTPError): info['reason_type']=type(exc.reason).__name__
-    request_id=_request_id(getattr(exc,'headers',None))
+    headers=getattr(exc,'headers',None)
+    request_id=_request_id(headers)
     if request_id: info['request_id']=request_id
+    retry=_header_retry_after(headers, now or time.time())
+    if retry is not None: info['retry_after_seconds']=retry
     return info
+
+def _header_retry_after(headers, now):
+    if headers is None or not hasattr(headers,'get'): return None
+    try: raw=headers.get('Retry-After')
+    except Exception: return None
+    return parse_retry_after(raw, now)
 
 def _request_id(headers):
     if headers is None: return None
@@ -93,10 +103,13 @@ class NoRedirect(HTTPRedirectHandler):
 
 class Grok:
     mode='grok_live'
-    def __init__(self,cfg,trace,transport=None):
+    def __init__(self,cfg,trace,transport=None,pace=None,clock=None):
         if not cfg.allow_external_evidence: raise ModelError('external evidence not authorized in config')
         if not os.getenv('XAI_API_KEY'): raise ModelError('XAI_API_KEY is missing')
-        self.cfg=cfg; self.trace=trace; self.calls=0; self.started=time.monotonic()
+        self.cfg=cfg; self.trace=trace; self.calls=0
+        self.clock=clock or time.monotonic
+        self.started=self.clock()
+        self.pace=pace or RequestScheduler(cfg, clock=self.clock)
         self.transport=transport or self._https
         self.history=None; self.pending_id=None
     def _https(self, body, timeout):
@@ -107,7 +120,10 @@ class Grok:
             return json.loads(raw)
     def call(self,agent,payload,history=None,role=None,**kw):
         if self.calls>=self.cfg.max_model_calls: raise ModelError('model call budget exhausted')
-        remaining=self.cfg.run_deadline_seconds-(time.monotonic()-self.started)
+        remaining=self.cfg.run_deadline_seconds-(self.clock()-self.started)
+        if remaining<=0: raise ModelError('run deadline exceeded')
+        self.pace.wait_for_turn(remaining, self.trace)
+        remaining=self.cfg.run_deadline_seconds-(self.clock()-self.started)
         if remaining<=0: raise ModelError('run deadline exceeded')
         messages=history if history is not None else build_model_input(agent,payload)
         body=model_request_body(self.cfg,messages,**kw)
@@ -123,12 +139,17 @@ class Grok:
             info=classify_transport_error(e)
             info['attempt']=self.calls
             if role: info['role']=role
+            if info.get('category')=='rate_limit' and info.get('transient') is True:
+                wait,source=self.pace.note_rate_limit(info.get('retry_after_seconds'))
+                info['wait_source']=source
+                info['cooldown_ms']=round(wait*1000,1)
             self.trace('model_failure',error_type=type(e).__name__,**{key:value for key,value in info.items() if value is not None or key=='transient'})
             raise ModelError('model request failed: '+type(e).__name__,info) from None
         if not isinstance(r,dict) or r.get('status')!='completed' or not isinstance(r.get('output'),list) or not isinstance(r.get('id'),str): raise ModelError('invalid or incomplete model response')
         usage=r.get('usage') or {}
         # Only numeric metering fields, not arbitrary provider response content.
         usage={k:v for k,v in usage.items() if k in ('input_tokens','output_tokens','total_tokens','cost_in_usd_ticks') and type(v) in (int,float)}
+        self.pace.note_success(usage.get('total_tokens'))
         self.trace('provider_response_received',mode=self.mode,response_id=r['id'],elapsed_ms=round((time.monotonic()-start)*1000),usage=usage)
         self.trace('model_response',response_id=r['id'],elapsed_ms=round((time.monotonic()-start)*1000),usage=usage)
         return r,messages

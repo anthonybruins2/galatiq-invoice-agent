@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from .contracts import InputError,AccessError,ModelError,Opinion,Critique
 from .evidence import EvidenceStore,stamp,digest
 from .model import Offline,Grok,extraction_measurements
+from .pace import RequestScheduler
 from .tools import setup,Registry
 from . import ledger
 from .review import CORRECTION_MESSAGES, RULES
@@ -18,7 +19,9 @@ SECRET=re.compile(r'(?:\b(?:api[_ -]?key|password|secret|bearer)\s*[:=]\s*\S+|\b
 class Workflow:
     def __init__(self,cfg,mode='offline',model_factory=None):
         self.cfg=cfg; self.mode=mode; self.model_factory=model_factory
+        self.pace=RequestScheduler(cfg)
     def run(self,path):
+        batch_wait=0 if self.mode=='offline' else self.pace.wait_outside_deadline()
         start=time.monotonic(); events=[]; run_id=uuid.uuid4().hex
         def trace(event,**details): events.append({'event':event,'at':stamp(),**details})
         def spend(role):
@@ -27,10 +30,14 @@ class Workflow:
                 raise ModelError('model call budget exhausted')
             result['model_calls']+=1
             trace('role_started',role=role,model_call=result['model_calls'])
-        result={'run_id':run_id,'mode':'offline_mock' if self.mode=='offline' else 'grok_live','file':Path(path).name,'status':'held','reason_codes':[],'payment':None,'trace':events,'model_calls':0,'correction_count':0,'disagreement_count':0}
+        result={'run_id':run_id,'mode':'offline_mock' if self.mode=='offline' else 'grok_live','file':Path(path).name,'status':'held','reason_codes':[],'payment':None,'trace':events,'model_calls':0,'correction_count':0,'disagreement_count':0,'rate_limit_wait_ms':batch_wait}
+        if batch_wait: trace('rate_limit_wait', wait_ms=batch_wait, scope='batch', sent=True)
         runtime=Path(self.cfg.runtime_dir); runtime.mkdir(parents=True,exist_ok=True)
         db=None
         try:
+            if self.mode!='offline' and self.pace.deferred_seconds:
+                trace('rate_limit_wait', wait_ms=round(self.pace.deferred_seconds*1000,1), scope='batch', sent=False)
+                raise ModelError('provider cooldown exceeds the supported waiting budget')
             db=sqlite3.connect(runtime/'inventory.db',timeout=1); setup(db)
             store=EvidenceStore(db,self.cfg.invoice_root,runtime,self.cfg)
             sid=store.ingest(path); result['source_id']=sid
@@ -42,7 +49,7 @@ class Workflow:
             retrieved=retrieve(prepare(source,evidence),self.cfg.retrieval_budget_chars)
             trace('retrieval_coverage',role='ingestion',source_id=sid,complete=retrieved['complete'],omitted=retrieved['omitted'])
             if not retrieved['complete']: raise InputError('retrieval budget exceeded; omitted evidence was not sent', codes=['retrieval_budget_exceeded'])
-            model=self.model_factory(trace) if self.model_factory else (Offline() if self.mode=='offline' else Grok(self.cfg,trace))
+            model=self.model_factory(trace) if self.model_factory else (Offline() if self.mode=='offline' else Grok(self.cfg,trace,pace=self.pace,clock=self.pace.clock))
             for attempt in range(2):
                 try:
                     spend('extraction')
@@ -193,6 +200,7 @@ class Workflow:
             _sanitize(result, events)
             if db: db.close()
             result['elapsed_ms']=round((time.monotonic()-start)*1000,2)
+            result['rate_limit_wait_ms']=round(sum(event.get('wait_ms') or 0 for event in events if event.get('event')=='rate_limit_wait' and event.get('scope') in ('request','batch') and event.get('sent') is not False),1)
             trace('completed',status=result['status'])
             runs=runtime/'runs'; runs.mkdir(exist_ok=True)
             (runs/(run_id+'.json')).write_text(json.dumps({'run_id':run_id,'mode':result['mode'],'status':result['status'],'reason_codes':result['reason_codes'],'trace':events},indent=2),encoding='utf-8')

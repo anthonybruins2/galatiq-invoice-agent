@@ -30,7 +30,8 @@ def main():
             print(json.dumps({'status':'held','error':str(e)},indent=2));return 2
     if a.invoice_path: paths=[Path(a.invoice_path)]
     else: paths=sorted(x for x in Path(a.batch).iterdir() if x.is_file())
-    results=[Workflow(cfg,a.mode).run(x) for x in paths]
+    workflow=Workflow(cfg,a.mode)
+    results=[workflow.run(x) for x in paths]
     print(json.dumps(results if a.batch else results[0],indent=2,ensure_ascii=False))
     return 0 if all(r['status'] in ('paid_mock','duplicate','rejected') or r['reason_codes']==['high_value_manual_review'] for r in results) else 2
 def _backup_database(source, dest):

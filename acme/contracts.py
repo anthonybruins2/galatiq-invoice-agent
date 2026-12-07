@@ -19,6 +19,13 @@ class Config(Strict):
     timeout_seconds: int = Field(default=30, ge=1, le=120)
     run_deadline_seconds: int = Field(default=180, ge=1, le=600)
     allow_external_evidence: bool = False
+    min_request_interval_seconds: float = Field(default=0, ge=0, le=30)
+    max_requests_per_window: int = Field(default=0, ge=0, le=1000)
+    request_window_seconds: int = Field(default=60, ge=1, le=3600)
+    max_tokens_per_window: int = Field(default=0, ge=0, le=10_000_000)
+    token_window_seconds: int = Field(default=60, ge=1, le=3600)
+    rate_limit_backoff_seconds: float = Field(default=1, ge=0, le=60)
+    rate_limit_backoff_cap_seconds: float = Field(default=8, ge=0, le=120)
     @field_validator('high_value_threshold')
     @classmethod
     def threshold_valid(cls,v):

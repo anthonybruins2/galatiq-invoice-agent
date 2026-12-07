@@ -531,6 +531,60 @@ The seven payments are inv-1001 $5,000.00, inv-1004 $1,890.00, inv-1006 $2,750.0
 
 A provider socket read that has already started cannot be canceled. After the configured wait, the application ignores a late result. That result cannot update the completed workflow, start another model call, or create a simulated payment.
 
+## Milestone H.7 second live evaluation
+
+The second live run used runtime `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-live-corrective-20261207-115300-789` and application commit `cd834150cd8b333caa2a7889e4a2f4fac4f29cdd`. The harness SHA-256 was `9bb97736f9522e3b597f0d8b05f6c9219d6f001ce5c0865021d7cb0924b1bedf`. The frozen key SHA-256 remains `f511770a97378ef05399e8de635a0d736225ee7dd930feceb92cf1b2b056d5b7`. This run is post-evaluation corrective testing. It is not an unseen held-out evaluation and it is not a production measurement.
+
+| Artifact | SHA-256 |
+|---|---|
+| `evaluation_record.json` | `e3f9691c00d635eb1ff0d02bc3bf02f713c7a27c2e6a8a356eb489aa625bec74` |
+| `invoice_results.json` | `1973923b225918215a3bd16261fe664b8ea4b805314cbb39e5f78816323fe2cc` |
+| `summary.md` | `3915b2a7ef666e09adca6d023ae23d40dffac231eff2eae13b80086c5cb5a86d` |
+
+| Result | Value |
+|---|---|
+| Documents attempted | 20/20 |
+| Correct dispositions | 11/20 |
+| Extraction completion | 9/20 |
+| Material fields | 45/97 |
+| Populated material fields | 45/45 |
+| Evidence coverage | 80/81 |
+| Payable evidence | 34/34 |
+| Inventory validation | 9/19, reached 9/9 correct |
+| Correct payments | 4/7 |
+| Correct rejections | 3/7 |
+| Matching holds | 4/4 |
+| Correct duplicates | 0/2 |
+| Unexpected holds | 9 |
+| Incorrect payments | 0 |
+| Actual ledger | $16,140.00 |
+| Expected ledger | $36,300.00 |
+| Unprocessed expected obligations | $20,160.00 |
+| Named obligation reconciliation | 12/15 |
+| Approval and critique agreement | 7/7 |
+| Review corrections | 0 |
+| Extraction repeats | 10 |
+| Provider responses | 44 |
+| Provider failure events | 20 |
+| Workflow model calls | 63 |
+| Input tokens | 103371 |
+| Output tokens | 17615 |
+| Total tokens | 120986 |
+| Recorded API cost | $0.231600 |
+| Provider measurement | incomplete |
+| Total application time | 149597.39 ms |
+| Mean / median / p90 / maximum | 7479.8695 ms / 3846.155 ms / 18078.751 ms / 22107.42 ms |
+
+The four simulated payments were INV-1001, INV-1004, INV-1006, and INV-1015. Amounts and receipts reconcile. The short times on the failed documents are failure-path times, not successful processing performance. No rejected or held amount is savings.
+
+Workflow model calls count logical role starts. Provider responses count completed provider payloads. Provider failure events count failed attempts. The preserved traces contain 63 role starts and 64 physical transmissions: 44 completed responses and 20 HTTP 429 failures. The extra transmission is the critique recovery on `invoice_1007.csv`. That recovery starts a second request inside the same critique role, so it increments the provider attempt count without a second workflow model call. The other 18 failures are extraction pairs: each pair is two logical extraction calls, and each call sends immediately. The gap between those paired 429 responses is about 100 to 170 ms. No `Retry-After` value was stored, because the transport record did not keep that header. The account's request and token quotas are not in the export.
+
+All 20 failure events are HTTP 429, category `rate_limit`, transient true. Nine incorrect dispositions were on those failures. INV-1009 matched the expected hold for this operational failure rather than for its document content. INV-1014 made no provider call. Provider responses resumed on INV-1015 and INV-1016, and both completed correctly.
+
+After the pacing change, a new offline run used `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-h7-offline-20261207-121628`. It kept the frozen key and the label `post-evaluation-corrective`. Dispositions were 20/20, with 7 payments totaling $36,300.00, 7 rejections, 4 holds, 2 duplicates, and 0 incorrect payments. The payments were inv-1001 $5,000.00, inv-1004 $1,890.00, inv-1006 $2,750.00, inv-1010 $7,185.00, inv-1011 $3,000.00, inv 1012 $9,975.00, and inv-1015 $6,500.00. The local regression suite was 248 passing tests, including the previous 241. The six-case demonstration remained 6/6. This offline run is not a live result.
+
+Closeout correction: a usable `Retry-After` above 600 seconds had been treated as a missing header, so the scheduler substituted its shorter backoff and could send again before the provider's instructed wait. That value is now kept. The affected document holds when the wait does not fit the document deadline, and a later document in the same instance holds without sleeping past 600 seconds or sending. The 600-second figure is the scheduler's supported wait, the same upper bound as the document deadline. It is not an account quota. Authentication, billing, and other non-transient HTTP failures are still not retried. The closeout regression suite was 250 passing tests, including the previous 248. The six-case demonstration remained 6/6. The offline evaluation above was not rerun.
+
 ## Milestone A.1 live connectivity metrics
 
 Execution date: 4 December 2026. Provenance: operator-supplied live output summarized in `docs/evidence/milestone_a1_live_summary.json`. This is not a raw API response. The run passed with exit code 0, evidence `provider_response`, requested and provider-returned model `grok-4.7`, 4 HTTP requests, and 3 completed inference responses. Structured output, the local WidgetA lookup of 15 units, matching continuation identifiers, and final corroboration passed. Usage accounting was complete. The `x-zero-data-retention` header was false, so this run does not support a zero-data-retention claim.
