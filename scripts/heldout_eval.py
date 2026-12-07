@@ -158,7 +158,14 @@ def compare_document(result, expected):
         inventory='match' if inventory_expectation_met(expected['expected_inventory_validation'], result) else 'mismatch'
     paid=result.get('status')=='paid_mock'
     expected_paid=bool(expected) and expected.get('expected_disposition')=='paid_mock'
-    return {'disposition':disposition,'fields':fields,'inventory_validation':inventory,'paid':paid,'expected_paid':expected_paid,
+    partial_inventory='not_applicable'
+    if result.get('validation')=='partial':
+        if expected and expected.get('expected_inventory_validation'):
+            probe={'reason_codes':(result.get('partial_validation') or {}).get('findings') or [],'validation':'partial'}
+            partial_inventory='match' if inventory_expectation_met(expected['expected_inventory_validation'], probe) else 'mismatch'
+        else:
+            partial_inventory='unscored'
+    return {'disposition':disposition,'fields':fields,'inventory_validation':inventory,'partial_inventory_validation':partial_inventory,'paid':paid,'expected_paid':expected_paid,
             'known_disposition':disposition!='unknown'}
 
 def _rate(matches, total):
@@ -174,6 +181,7 @@ def summarize(records, key):
     material_num=sum(score['numerator'] for score in field_scores.values())
     material_den=sum(score['denominator'] for score in field_scores.values())
     inventory=_rate(sum(item['inventory_validation']=='match' for item in comparisons), sum(item['inventory_validation']!='unknown' for item in comparisons))
+    partial_inventory=_rate(sum(item.get('partial_inventory_validation')=='match' for item in comparisons), sum(item.get('partial_inventory_validation') in ('match','mismatch') for item in comparisons))
     correct_payments=_rate(sum(item['paid'] and item['expected_paid'] and item['disposition']=='match' for item in known), sum(item['expected_paid'] for item in known))
     false_approvals=[record for record in records if record['comparison']['paid'] and record['comparison']['known_disposition'] and not record['comparison']['expected_paid']]
     expected_reject=[record for record in records if (record.get('expected') or {}).get('expected_disposition')=='rejected']
@@ -211,6 +219,7 @@ def summarize(records, key):
         'unexpected_holds':sum(record.get('status')=='held' and (record.get('expected') or {}).get('expected_disposition') in ('paid_mock','rejected') for record in records),
         'enhanced':_enhanced(records),
         'inventory_validation_accuracy':inventory,
+        'partial_inventory_validation_accuracy':partial_inventory,
         'approval_critique_agreement':_rate(sum(record.get('roles_agree') is True for record in records), sum(record.get('roles_agree') is not None for record in records)),
         'review_corrections':sum(record.get('correction_count') or 0 for record in records),
         'extraction_repeats':sum(record.get('extraction_repeats') or 0 for record in records),
@@ -382,6 +391,7 @@ def _one_record(path, result, expected, keep_provider):
             'provider_attempts':_trace_count(result,'provider_transmission_attempted'),
             'provider_failures':_trace_count(result,'model_failure'),
             'rate_limit_wait_ms':result.get('rate_limit_wait_ms') or 0,
+            'partial_validation':result.get('partial_validation'),
             'extraction_complete':all(invoice.get(name) not in (None,'') for name in ('invoice_id','vendor','amount','due_date')) and bool(invoice.get('items')),
             'application_failure':result.get('status') is None,'error':result.get('error'),'run_id':result.get('run_id'),
             'expected':expected.get(path.name),'comparison':compare_document(result, expected.get(path.name))}
@@ -504,14 +514,104 @@ def write_live_evaluation(directory, key_path, runtime, authorize=False, model_f
 def _summary_text(record):
     metrics=record['metrics']
     lines=[f"# Evaluation ({record.get('mode') or 'unspecified'}, {record.get('evaluation_label') or 'unlabeled'})",'',f"Git revision: {record['git_revision']}",f"Key: {record['key_id']} ({record['key_sha256']})",f"Mode: {record['mode']}",f"Label: {record.get('evaluation_label') or 'unlabeled'}",'', '## Coverage', f"Attempted {metrics['documents_attempted']} of {metrics['documents_expected']} expected documents.", f"Application failures: {metrics['application_failures']}. Held results: {metrics['held']}.", f"Named obligations: {metrics['unique_obligations_named_by_key']}. Documents without an obligation id: {metrics['documents_not_grouped']}.", f"Disposition ground truth: {metrics['ground_truth_disposition_coverage']['numerator']} of {metrics['ground_truth_disposition_coverage']['denominator']}. Unknown dispositions: {metrics['unknown_dispositions']}.", '', '## Rates']
-    for label,score in (('Disposition',metrics['disposition_accuracy']),('Material fields',metrics['material_field_accuracy']),('Evidence coverage',metrics['evidence_coverage']),('Inventory validation',metrics['inventory_validation_accuracy']),('Payments',metrics['correct_payments']),('Rejections',metrics['correct_rejections']),('Holds',metrics['correct_holds']),('Duplicates',metrics['correct_duplicates'])):
+    for label,score in (('Disposition',metrics['disposition_accuracy']),('Material fields',metrics['material_field_accuracy']),('Evidence coverage',metrics['evidence_coverage']),('Inventory validation',metrics['inventory_validation_accuracy']),('Partial inventory findings',metrics.get('partial_inventory_validation_accuracy') or {'numerator':0,'denominator':0}),('Payments',metrics['correct_payments']),('Rejections',metrics['correct_rejections']),('Holds',metrics['correct_holds']),('Duplicates',metrics['correct_duplicates'])):
         lines.append(f"{label}: {score['numerator']} / {score['denominator']}")
+    lines.append('Partial inventory findings are counted separately from complete inventory validation.')
     time=metrics['application_time_ms']
     enhanced=metrics['enhanced']
     provider_line='Provider latency, tokens, and cost: unavailable.'
     if record.get('provider'): provider_line='Provider: '+json.dumps(record['provider'], default=str)
     lines.extend(['', '## Time', f"Count {time['count']}; total {time['total']} ms; mean {time['mean']} ms; median {time['median']} ms; p90 {time['p90']} ms.", time['percentile_method'], f"Workflow model calls {metrics.get('workflow_model_calls')}. Provider attempts {metrics.get('provider_attempts')}. Provider responses {metrics.get('provider_responses')}. Provider failures {metrics.get('provider_failures')}. Rate-limit waiting {metrics.get('rate_limit_wait_ms')} ms.", 'Application time includes in-document rate-limit waits. Batch cooldown before a document starts is part of rate-limit waiting and is outside that document application time. Provider latency counts completed responses only.', provider_line, '', '## Original counts', 'False approvals: '+str(metrics['false_approvals'])+'. False rejections: '+str(metrics['false_rejections'])+'. Unexpected holds, excluding expected duplicates: '+str(metrics['unexpected_holds'])+'.', 'Unexpected holds, including expected duplicates: '+str(enhanced['unexpected_holds_including_expected_duplicates'])+'.', 'Missing required fields: '+str(enhanced['missing_required_fields'])+'. Incorrect populated fields: '+str(enhanced['incorrect_populated_fields'])+'.', 'Inventory stage: '+enhanced['inventory_stage_status']+f". Not reached {enhanced['inventory_not_reached']}; incorrect {enhanced['inventory_incorrect']}; correct {enhanced['inventory_correct']}.", 'Line items: '+json.dumps(enhanced['line_item_accuracy'], default=str)+'.', 'Payment amounts: '+json.dumps(enhanced['payment_amount_accuracy'], default=str)+'.', 'Currency: '+json.dumps(enhanced['currency_accuracy'], default=str)+'.', 'Hold reasons: '+json.dumps(enhanced['hold_reason_accuracy'], default=str)+'.', 'Obligation reconciliation: '+json.dumps(enhanced['obligation_reconciliation'], default=str)+'.', enhanced['evidence_denominator'], '', '## Ledger', json.dumps(record['ledger'], indent=2), '', 'Rejected and held amounts are not counted as savings.', 'Label: '+record.get('evaluation_label','')+'. This file is not an unseen held-out result unless a separate protocol says so.'])
     return '\n'.join(lines)+'\n'
+
+def _readonly_ledger(runtime):
+    database=Path(runtime)/'inventory.db'
+    if not database.exists():
+        raise SystemExit('The website runtime has no ledger database. Nothing was scored as a success.')
+    connection=sqlite3.connect(database.resolve().as_uri()+'?mode=ro', uri=True)
+    try:
+        try:
+            connection.execute('CREATE TABLE score_probe (x)')
+        except sqlite3.OperationalError:
+            pass
+        else:
+            raise SystemExit('The scoring connection could modify the ledger. Scoring stopped.')
+        return [{'invoice_id':row[0],'amount':row[1],'payment_id':row[2]} for row in connection.execute('SELECT invoice_id, amount, payment_id FROM payments ORDER BY created')]
+    finally:
+        connection.close()
+
+def score_website(results_path, key_path, runtime, output, invoice_dir=None, require_mode=None):
+    """Compare saved website results with the frozen reference. This does not run a workflow."""
+    key=load_key(key_path)
+    path=Path(results_path)
+    failures=[]
+    results=[]
+    if not path.exists():
+        failures.append('website result file is missing')
+    else:
+        loaded=json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(loaded, list) or not loaded: failures.append('website results are missing')
+        else: results=loaded
+    names=[row.get('file') for row in results if isinstance(row, dict)]
+    if len(names)!=len(results) or any(not name for name in names): failures.append('a website result has no filename')
+    if len(names)!=len(set(names)): failures.append('website results repeat a filename')
+    if names!=sorted(name for name in names if name): failures.append('website processing order is not filename order')
+    key_names=[row.get('filename') for row in key.get('documents') or []]
+    if key_names:
+        missing=[name for name in key_names if name not in names]
+        unexpected=[name for name in names if name not in key_names]
+        if missing: failures.append('missing website records: '+', '.join(missing))
+        if unexpected: failures.append('unexpected website records: '+', '.join(unexpected))
+    if invoice_dir:
+        listed=[item.name for item in list_documents(invoice_dir)]
+        if [name for name in names if name]!=listed: failures.append('website files do not match the sorted invoice directory')
+        for name in listed:
+            source, copy=Path(invoice_dir)/name, Path(runtime)/'uploads'/name
+            if not source.exists() or not copy.exists() or sha256(source)!=sha256(copy):
+                failures.append(f'source bytes differ for {name}')
+    expected={row['filename']:row for row in key.get('documents') or []}
+    records=[]
+    for result in results:
+        if not isinstance(result, dict) or not result.get('file'): continue
+        if require_mode and result.get('mode')!=require_mode:
+            failures.append(f"{result['file']} mode is {result.get('mode')}")
+        record=_one_record(Path(result['file']), result, expected, keep_provider=True)
+        records.append(record)
+        if record['comparison']['known_disposition'] and record['comparison']['disposition']!='match':
+            failures.append(f"disposition mismatch for {result['file']}")
+    ledger=_readonly_ledger(runtime)
+    paid=[record for record in records if record.get('status')=='paid_mock']
+    ledger_total=sum((Decimal(str(row['amount'])) for row in ledger), Decimal('0'))
+    paid_total=sum((Decimal(str((record.get('invoice') or {}).get('amount') or '0')) for record in paid), Decimal('0'))
+    if len(ledger)!=len(paid) or ledger_total!=paid_total:
+        failures.append('the simulated ledger does not match the paid website results')
+    seen={}
+    for record in records:
+        payment=record.get('payment') or {}
+        payment_id=payment.get('payment_id')
+        if record.get('status')=='paid_mock':
+            if payment_id in seen: failures.append(f'duplicate payment id {payment_id}')
+            seen[payment_id]=record['filename']
+            if not any(row['payment_id']==payment_id for row in ledger):
+                failures.append(f'receipt {payment_id} is not in the ledger')
+        if record.get('status')=='duplicate' and payment_id not in seen:
+            failures.append(f"{record['filename']} duplicate does not return an earlier receipt")
+    metrics=summarize(records, key) if records else {}
+    destination=Path(output)
+    destination.mkdir(parents=True, exist_ok=True)
+    body={'evaluation_label':'website-acceptance','accepted':not failures,'failures':failures,'mode':require_mode or (records[0]['mode'] if records else None),'key_id':key.get('key_id'),'key_sha256':sha256(key_path),'metrics':metrics,'ledger':ledger,'processing_order':names,'created':datetime.now(timezone.utc).isoformat(),'note':'Scored from website artifacts after execution. Agents were not run again and the ledger was opened read-only. Partial inventory findings are separate from complete inventory validation.'}
+    (destination/'evaluation_record.json').write_text(json.dumps(body, indent=2, default=str), encoding='utf-8')
+    (destination/'invoice_results.json').write_text(json.dumps(records, indent=2, default=str), encoding='utf-8')
+    summary=['# Website acceptance score','',f"Accepted: {not failures}",'']
+    summary.extend(f'- {item}' for item in failures)
+    if metrics:
+        complete=metrics.get('inventory_validation_accuracy') or {}
+        partial=metrics.get('partial_inventory_validation_accuracy') or {}
+        summary.extend(['',f"Disposition: {metrics['disposition_accuracy']['numerator']} of {metrics['disposition_accuracy']['denominator']}.",f"Complete inventory validation: {complete.get('numerator')} of {complete.get('denominator')}.",f"Partial inventory findings: {partial.get('numerator')} of {partial.get('denominator')}."])
+    (destination/'summary.md').write_text('\n'.join(summary)+'\n', encoding='utf-8')
+    if failures:
+        raise SystemExit('Website scoring found comparison failures. The written score is not a success.')
+    return body
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description='Prepare or run the local offline held-out evaluation')
@@ -533,6 +633,13 @@ def main(argv=None):
     live.add_argument('--token-window-seconds', type=int)
     live.add_argument('--backoff-seconds', type=float)
     live.add_argument('--backoff-cap-seconds', type=float)
+    score=commands.add_parser('score-website')
+    score.add_argument('--results', required=True)
+    score.add_argument('--key', required=True)
+    score.add_argument('--runtime', required=True)
+    score.add_argument('--output', required=True)
+    score.add_argument('--invoice-dir')
+    score.add_argument('--require-mode')
     args=parser.parse_args(argv)
     if args.command=='manifest':
         Path(args.output).write_text(json.dumps(dataset_manifest(args.invoice_dir, args.source_record), indent=2), encoding='utf-8')
@@ -540,6 +647,8 @@ def main(argv=None):
         write_worksheet(args.invoice_dir, args.output, args.text_dir)
     elif args.command=='evaluate':
         write_evaluation(args.invoice_dir, args.key, args.runtime, args.label)
+    elif args.command=='score-website':
+        score_website(args.results, args.key, args.runtime, args.output, invoice_dir=args.invoice_dir, require_mode=args.require_mode)
     else:
         pace={}
         for flag, key in (('min_interval_seconds','min_request_interval_seconds'),('max_requests_per_window','max_requests_per_window'),('request_window_seconds','request_window_seconds'),('max_tokens_per_window','max_tokens_per_window'),('token_window_seconds','token_window_seconds'),('backoff_seconds','rate_limit_backoff_seconds'),('backoff_cap_seconds','rate_limit_backoff_cap_seconds')):

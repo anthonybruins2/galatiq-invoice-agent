@@ -3,10 +3,10 @@ import os
 from pathlib import Path
 import streamlit as st
 from acme.interface import (
-    batch_summary, disposition_chart, evidence_coverage,     evidence_rows, evidence_state, execution_metrics,
+    batch_summary, disposition_chart, evidence_coverage,     evidence_rows, evidence_state, execution_configuration, execution_metrics,
     explain, export_batch_csv, export_batch_json, export_csv, export_json, failure_explanation, format_cost, format_duration, format_usd,
     inventory_note, inventory_rows, invoice_summary, ledger_payments, load_config, payment_presentation,
-    process_uploads, role_view, short_identifier, stages, status_label,
+    process_uploads, processing_order, role_view, short_identifier, stages, status_label,
 )
 
 st.set_page_config(page_title='ACME Invoice Intelligence', layout='wide')
@@ -138,18 +138,30 @@ def _render_invoice(result, ledger):
         if result.get('provider_failure') or str(summary.get('error') or '').startswith('model request failed'):
             st.write(failure_explanation(result.get('provider_failure')))
     with evidence:
-        rows=evidence_rows(result)
-        coverage=evidence_coverage(rows)
-        if rows:
-            st.write(f"Verified field instances: {coverage['verified']} of {coverage['total']}. Unsupported: {coverage['unsupported']}. Missing: {coverage['missing']}.")
-            st.caption('Coverage counts the field instances in this workflow record, including each line item. A field is verified only when the workflow recorded that status.')
-            visible=[{'Field':row['field'],'Value':row['value'] if row['value'] is not None else 'unavailable','State':evidence_state(row['status']),'Anchor':row['anchor'] or 'unavailable','Quotation':row['quote'] or 'unavailable'} for row in rows]
-            st.dataframe(visible, use_container_width=True, hide_index=True, column_config={'Quotation':st.column_config.TextColumn(width='large'),'Anchor':st.column_config.TextColumn(width='medium')})
-            with st.expander('Full evidence source identifier'):
-                st.code(rows[0]['source_id'] or 'unavailable')
+        partial=result.get('partial_validation') or {}
+        if result.get('validation')=='partial':
+            st.warning('Partial evidence. Only fields supported by the source are shown. Missing values were not filled in.')
+            if partial.get('unresolved_fields'):
+                st.dataframe(partial['unresolved_fields'], use_container_width=True, hide_index=True)
+            if partial.get('lines'):
+                st.dataframe([{'Item':line.get('item'),'Quantity':line.get('quantity'),'Anchor':line.get('item_anchor'),'Quotation':line.get('item_quote')} for line in partial['lines']], use_container_width=True, hide_index=True)
+            else:
+                st.write('No supported item and quantity line was recorded.')
         else:
-            st.write('Evidence was not recorded for this invoice.')
+            rows=evidence_rows(result)
+            coverage=evidence_coverage(rows)
+            if rows:
+                st.write(f"Verified field instances: {coverage['verified']} of {coverage['total']}. Unsupported: {coverage['unsupported']}. Missing: {coverage['missing']}.")
+                st.caption('Coverage counts the field instances in this workflow record, including each line item. A field is verified only when the workflow recorded that status.')
+                visible=[{'Field':row['field'],'Value':row['value'] if row['value'] is not None else 'unavailable','State':evidence_state(row['status']),'Anchor':row['anchor'] or 'unavailable','Quotation':row['quote'] or 'unavailable'} for row in rows]
+                st.dataframe(visible, use_container_width=True, hide_index=True, column_config={'Quotation':st.column_config.TextColumn(width='large'),'Anchor':st.column_config.TextColumn(width='medium')})
+                with st.expander('Full evidence source identifier'):
+                    st.code(rows[0]['source_id'] or 'unavailable')
+            else:
+                st.write('Evidence was not recorded for this invoice.')
     with inventory:
+        if result.get('validation')=='partial':
+            st.warning('Partial inventory validation. These findings do not complete the invoice and do not authorize a payment.')
         rows=inventory_rows(result)
         if rows:
             for row in rows:
@@ -247,9 +259,23 @@ config_path=st.sidebar.text_input('Config file', 'config.example.json', key='con
 runtime_dir=st.sidebar.text_input('Runtime directory', '', key='runtime_dir', help='Leave blank to use runtime_dir from the config file.')
 st.sidebar.write('Provider credential configured.' if _credential_present() else 'Provider credential not configured.')
 st.sidebar.caption('The credential value is read from the environment only when Grok Live runs. It is not shown or saved in results.')
+try:
+    loaded_cfg=load_config(config_path, runtime_dir or None)
+except Exception:
+    loaded_cfg=None
+st.sidebar.subheader('Effective configuration')
+if loaded_cfg is None:
+    st.sidebar.write('Configuration could not be loaded.')
+else:
+    for row in execution_configuration(loaded_cfg, selection, _credential_present()):
+        st.sidebar.write(f"{row['label']}: {row['value']}")
 uploads=st.file_uploader('Invoice files', accept_multiple_files=True, key='uploads', help='Supported processing formats are TXT, CSV, XML, JSON, and PDF. Other files are held by the existing ingestion check.')
 st.write('Offline Demonstration' if selection=='Offline Demonstration' else 'Grok Live')
 if uploads:
+    order=processing_order([item.name for item in uploads])
+    st.subheader('Processing order')
+    st.caption('One Process Invoices action uses this filename order, one shared workflow, and one ledger. A filename does not decide which documents are the same obligation.')
+    st.dataframe([{'Step':index,'File':name} for index,name in enumerate(order, start=1)], use_container_width=True, hide_index=True)
     st.write(f'{len(uploads)} file{"s" if len(uploads)!=1 else ""} ready. Processing starts when you choose Process Invoices.')
 else:
     st.write('No invoices uploaded.')

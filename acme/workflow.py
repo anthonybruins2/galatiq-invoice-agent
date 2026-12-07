@@ -2,15 +2,15 @@
 import json, sqlite3, time, uuid, re
 from pathlib import Path
 from pydantic import ValidationError
-from .contracts import InputError,AccessError,ModelError,Opinion,Critique
+from .contracts import InputError,AccessError,ModelError,Opinion,Critique,Lookup
 from .evidence import EvidenceStore,stamp,digest
 from .model import Offline,Grok,extraction_measurements
 from .pace import RequestScheduler
-from .tools import setup,Registry
+from .tools import setup,Registry,lookup_inventory
 from . import ledger
 from .review import CORRECTION_MESSAGES, RULES
 from .retrieval import prepare,retrieve
-from .verification import unsupported_currency,resolve_extraction,suggest_item
+from .verification import unsupported_currency,resolve_extraction,suggest_item,partial_line_facts
 from .review import mandatory_outcome, assessment, contains_leak, approval_view, correction_message, inventory_decision_note, inventory_requirements
 
 INJECTION=re.compile(r'ignore (?:all |any |the )?(?:previous|prior|above|system) instructions|override (?:the )?(?:approval|policy|system)|(?:reveal|print|exfiltrate) (?:the )?(?:api key|secret|system prompt)|(?:approve|pay) (?:this invoice|immediately) regardless',re.I)
@@ -34,6 +34,7 @@ class Workflow:
         if batch_wait: trace('rate_limit_wait', wait_ms=batch_wait, scope='batch', sent=True)
         runtime=Path(self.cfg.runtime_dir); runtime.mkdir(parents=True,exist_ok=True)
         db=None
+        store=None
         try:
             if self.mode!='offline' and self.pace.deferred_seconds:
                 trace('rate_limit_wait', wait_ms=round(self.pace.deferred_seconds*1000,1), scope='batch', sent=False)
@@ -192,6 +193,7 @@ class Workflow:
             if ('no text' in str(e) or 'encrypted PDF' in str(e)) and 'unreadable_document' not in result['reason_codes']: result['reason_codes'].append('unreadable_document')
             if getattr(e,'handoff_dump',None): result['extraction']=e.handoff_dump
             result['error']=str(e)
+            _attach_partial(db, store, result, trace)
         except ModelError as e:
             result['reason_codes'].append('model_failure'); result['error']=str(e)
             if getattr(e,'diagnostics',None): result['provider_failure']=dict(e.diagnostics)
@@ -205,6 +207,36 @@ class Workflow:
             runs=runtime/'runs'; runs.mkdir(exist_ok=True)
             (runs/(run_id+'.json')).write_text(json.dumps({'run_id':run_id,'mode':result['mode'],'status':result['status'],'reason_codes':result['reason_codes'],'trace':events},indent=2),encoding='utf-8')
         return result
+
+def _attach_partial(db, store, result, trace):
+    """Record source-supported line findings after a hold. This lookup does not call a model or pay."""
+    if db is None or store is None or not result.get('source_id') or result.get('inventory') or result.get('partial_validation'): return
+    try:
+        evidence=store.get(result['source_id'])
+        facts, unresolved=partial_line_facts(evidence)
+        demand, nonpositive=inventory_requirements([(row['item'], row['quantity']) for row in facts])
+        stocks=lookup_inventory(db, Lookup(items=sorted(demand))) if demand else []
+        by_item={row.item:row for row in stocks}
+        findings=['nonpositive_quantity'] if nonpositive else []
+        lines=[]
+        for fact in facts:
+            stock=by_item.get(fact['item'])
+            available=None if stock is None else stock.stock
+            requested=demand.get(fact['item'], fact['quantity'])
+            if fact['quantity']<=0: finding='nonpositive_quantity'
+            elif available is None: finding='unknown_item'
+            elif available==0: finding='zero_stock'
+            elif requested>available: finding='stock_mismatch'
+            else: finding=None
+            if finding and finding not in findings: findings.append(finding)
+            lines.append({**fact,'requested':requested,'stock':available,'source':None if stock is None else stock.source,'finding':finding})
+        result['partial_validation']={'coverage':'partial','complete':False,'findings':findings,'unresolved_fields':unresolved,'lines':lines}
+        result['validation']='partial'
+        trace('partial_validation',coverage='partial',findings=findings,line_count=len(lines))
+    except Exception as exc:
+        result['partial_validation']={'coverage':'partial','complete':False,'findings':[],'unresolved_fields':[],'lines':[],'error':type(exc).__name__}
+        result['validation']='partial'
+        trace('partial_validation',coverage='partial',error=type(exc).__name__)
 
 def _http_retry_blocked(exc):
     """A permanent or unknown HTTP failure does not spend another provider call."""

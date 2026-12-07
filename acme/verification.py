@@ -363,6 +363,68 @@ def levenshtein(left, right):
         previous=current
     return previous[-1]
 
+def _safe_pairs(rows):
+    """Keep only a line that states one item and one quantity. Ambiguous groups are omitted."""
+    pairs=[]
+    consumed=set()
+    for row in rows:
+        if row['role']=='line_item':
+            pairs.append((row,row)); consumed.add(row['anchor'])
+    groups={}
+    for row in rows:
+        if row['anchor'] in consumed or row['role'] not in ('item','quantity') or not row['group']: continue
+        groups.setdefault(row['group'], []).append(row)
+    for members in groups.values():
+        items=[row for row in members if row['role']=='item']
+        quantities=[row for row in members if row['role']=='quantity']
+        if len(items)==1 and len(quantities)==1:
+            pairs.append((items[0], quantities[0]))
+    return pairs
+
+def _quoted(row, value):
+    return bool(value) and str(value) in (row.get('text') or '')
+
+def _unresolved_required(rows):
+    """Name required fields the source does not settle. No replacement value is created."""
+    notes=[]
+    specs=(('invoice_id','invoice_id',lambda value: value.strip()),('vendor','vendor',lambda value: value.strip()),('amount','payable',_money),('due_date','due',_date))
+    for field, role, parse in specs:
+        found=[row for row in rows if row['role']==role and row['value']]
+        if not found:
+            if field=='due_date' and any(row['role']=='ambiguous_date' and row['value'] for row in rows):
+                notes.append({'field':field,'status':'unresolved','reason':'ambiguous_field'})
+            else:
+                notes.append({'field':field,'status':'missing','reason':'missing_evidence'})
+            continue
+        parsed=[]
+        invalid=False
+        for row in found:
+            value=parse(row['value'])
+            if value is None: invalid=True
+            else: parsed.append(str(value))
+        if invalid: notes.append({'field':field,'status':'unresolved','reason':'invalid_extracted_value'})
+        elif len(set(parsed))>1: notes.append({'field':field,'status':'unresolved','reason':'conflicting_source_values'})
+    return notes
+
+def partial_line_facts(evidence):
+    """Item and quantity facts whose own source text supports them. Other fields are not invented."""
+    rows=_with_groups(evidence)
+    pairs,problem=_pairs(rows)
+    if problem: pairs=_safe_pairs(rows)
+    facts=[]
+    for item,qty in pairs or []:
+        if item['role']=='line_item':
+            raw_item, raw_qty=str(item.get('item_value') or '').strip(), str(item.get('qty_value') or '').strip()
+            if not _quoted(item, raw_item) or not _quoted(item, raw_qty): continue
+            quantity_quote=item['text']
+        else:
+            raw_item, raw_qty=str(item.get('value') or '').strip(), str(qty.get('value') or '').strip()
+            if not _quoted(item, raw_item) or not _quoted(qty, raw_qty): continue
+            quantity_quote=qty['text']
+        if not re.fullmatch(r'-?\d+', raw_qty): continue
+        facts.append({'item':normalize_item(raw_item),'quantity':int(raw_qty),'item_anchor':item['anchor'],'quantity_anchor':item['anchor'] if item is qty else qty['anchor'],'item_quote':item['text'],'quantity_quote':quantity_quote})
+    return facts, _unresolved_required(rows)
+
 def suggest_item(name, inventory_names):
     """A unique close spelling is a review hint. It is not an item substitution."""
     if name in inventory_names: return []

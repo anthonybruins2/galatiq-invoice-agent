@@ -14,6 +14,8 @@ REASONS={
     'nonpositive_quantity':'A line quantity is not positive.',
     'high_value_manual_review':'The verified amount is above the manual-review threshold.',
     'unsupported_currency':'The document uses a currency other than USD.',
+    'revision_conflict':'Changed content for an existing obligation was not authorized, so no payment was created.',
+    'invalid_extracted_value':'A required value is present but is not a supported invoice field.',
     'unsupported_claim':'A claim or an approval citation is not supported by the verified records.',
     'unsupported_evidence':'A cited evidence identifier is not in the catalog for this invoice.',
     'verification_disagreement':'The approval and verifier did not produce a supported pair.',
@@ -49,6 +51,36 @@ def workflow_mode(selection):
     if selection=='Offline Demonstration': return 'offline'
     raise ValueError('unknown execution mode')
 
+def processing_order(names):
+    """Filename order, matching the CLI and evaluation harness. The name is not an obligation identity."""
+    return sorted((Path(str(name)).name for name in names), key=lambda name: name)
+
+def execution_configuration(cfg, selection, credential_configured):
+    """Read the configuration object the workflow will use. Values are not copied from a sample."""
+    try: mode=workflow_mode(selection)
+    except ValueError: mode=None
+    token_cap=cfg.max_tokens_per_window
+    mode_name='offline_mock' if mode=='offline' else 'grok_live' if mode=='grok' else 'unavailable'
+    return [
+        {'label':'Execution mode','value':mode_label(mode_name)},
+        {'label':'Workflow mode','value':mode_name},
+        {'label':'Model','value':cfg.model},
+        {'label':'External evidence','value':'authorized' if cfg.allow_external_evidence else 'not authorized'},
+        {'label':'Provider credential','value':'configured' if credential_configured else 'not configured'},
+        {'label':'Minimum request interval','value':f'{cfg.min_request_interval_seconds} seconds'},
+        {'label':'Maximum requests per window','value':'unset' if not cfg.max_requests_per_window else str(cfg.max_requests_per_window)},
+        {'label':'Request window','value':f'{cfg.request_window_seconds} seconds'},
+        {'label':'Token budget per window','value':'unset' if not token_cap else str(token_cap)},
+        {'label':'Token window','value':f'{cfg.token_window_seconds} seconds'},
+        {'label':'Fallback backoff','value':f'{cfg.rate_limit_backoff_seconds} seconds, cap {cfg.rate_limit_backoff_cap_seconds} seconds'},
+        {'label':'Provider timeout','value':f'{cfg.timeout_seconds} seconds'},
+        {'label':'Document deadline','value':f'{cfg.run_deadline_seconds} seconds'},
+        {'label':'Maximum model calls','value':str(cfg.max_model_calls)},
+        {'label':'High-value threshold','value':format_usd(cfg.high_value_threshold)},
+        {'label':'Payments','value':'simulated'},
+        {'label':'Offline fallback','value':'disabled' if mode=='grok' else 'not used; this session is the offline demonstration'},
+    ]
+
 def store_uploads(uploads, directory):
     """Write each upload under an approved invoice root, keeping only the file name."""
     directory=Path(directory)
@@ -73,9 +105,11 @@ def process_paths(paths, cfg, mode='offline'):
 def process_uploads(uploads, cfg, selection):
     """Copy uploads into this run's runtime and approve that directory as their invoice root."""
     root=Path(cfg.runtime_dir)/'uploads'
-    paths=store_uploads(uploads, root)
+    paths=sorted(store_uploads(uploads, root), key=lambda path: path.name)
     scoped=cfg.model_copy(update={'invoice_root':str(root)})
-    return process_paths(paths, scoped, workflow_mode(selection))
+    results=process_paths(paths, scoped, workflow_mode(selection))
+    (Path(cfg.runtime_dir)/'website-batch-results.json').write_text(json.dumps(results, indent=2, default=str), encoding='utf-8')
+    return results
 
 def _fact(value):
     return value if isinstance(value, dict) else {}
@@ -105,11 +139,18 @@ def evidence_rows(result):
 
 def inventory_rows(result):
     """Show the workflow's inventory rows. The difference is display arithmetic on those rows."""
+    if result.get('inventory'):
+        rows=[]
+        for row in result.get('inventory') or []:
+            stock, requested=row.get('stock'), row.get('requested')
+            difference=stock-requested if isinstance(stock, int) and isinstance(requested, int) else None
+            rows.append({'item':row.get('item'),'requested':requested,'available':stock,'difference':difference,'source':row.get('source'),'call_id':row.get('call_id'),'validation':result.get('validation') or 'not recorded','finding':None,'anchor':None,'quote':None})
+        return rows
     rows=[]
-    for row in result.get('inventory') or []:
-        stock, requested=row.get('stock'), row.get('requested')
+    for line in (result.get('partial_validation') or {}).get('lines') or []:
+        stock, requested=line.get('stock'), line.get('quantity')
         difference=stock-requested if isinstance(stock, int) and isinstance(requested, int) else None
-        rows.append({'item':row.get('item'),'requested':requested,'available':stock,'difference':difference,'source':row.get('source'),'call_id':row.get('call_id'),'validation':result.get('validation') or 'not recorded'})
+        rows.append({'item':line.get('item'),'requested':requested,'available':stock,'difference':difference,'source':line.get('source'),'call_id':'application-partial-lookup','validation':'partial','finding':line.get('finding'),'anchor':line.get('item_anchor'),'quote':line.get('item_quote')})
     return rows
 
 def _events(result):
@@ -226,7 +267,7 @@ def stages(result):
     approval=result.get('approval') or {}
     critique=result.get('critique') or {}
     extraction_progress=role_progress('extraction','role_completed',True)
-    inventory_progress='completed' if 'tool_result_delivered' in names else ('failed' if 'tool_requested' in names and 'model_failure' in names and 'tool_result_delivered' not in names else ('not_reached' if 'tool_requested' not in names else 'attempted'))
+    inventory_progress='completed' if 'tool_result_delivered' in names else ('attempted' if result.get('validation')=='partial' else ('failed' if 'tool_requested' in names and 'model_failure' in names and 'tool_result_delivered' not in names else ('not_reached' if 'tool_requested' not in names else 'attempted')))
     approval_decision=approval.get('decision') or next((event.get('decision') for event in reversed(events) if event.get('event')=='approval_recommendation'), '')
     approval_reason=approval.get('reason_code') or next((event.get('reason_code') for event in reversed(events) if event.get('event')=='approval_recommendation'), '')
     review_progress='completed' if review_correction else ('skipped' if 'critique_recommendation' in names else 'not_reached')
@@ -237,7 +278,7 @@ def stages(result):
         done('Document ingestion and evidence retrieval', 'completed' if 'retrieved' in names or 'retrieval_coverage' in names else 'not_reached', result.get('source_id') or ''),
         done('Extraction', extraction_progress, (result.get('extraction') or {}).get('coverage') or ''),
         done('Extraction retry', 'completed' if extraction_retry else ('skipped' if extraction_progress=='completed' else 'not_reached'), 'The first extraction call failed and one repeat was started.' if extraction_retry else ''),
-        done('Inventory lookup', inventory_progress, ', '.join(str(row.get('item')) for row in result.get('inventory') or [])),
+        done('Inventory lookup', inventory_progress, ('Partial validation: '+(', '.join((result.get('partial_validation') or {}).get('findings') or []) or 'no inventory exception')) if result.get('validation')=='partial' else ', '.join(str(row.get('item')) for row in result.get('inventory') or [])),
         done('Approval decision', role_progress('approval','approval_recommendation'), f'{approval_decision} / {approval_reason}'.strip(' /')),
         done('Verification decision', role_progress('critique','critique_recommendation'), f"accepted={critique.get('accepted')}, disposition={critique.get('disposition') or 'not recorded'}" if critique else ''),
         done('Review correction', review_progress, f"{result.get('correction_count') or 0} review correction" if review_correction else ''),
@@ -379,6 +420,9 @@ def evidence_state(status):
 
 def inventory_note(row):
     """Describe the recorded inventory row. The workflow validation remains the status."""
+    if row.get('validation')=='partial':
+        finding=row.get('finding') or 'no inventory exception on this supported line'
+        return f'Partial finding: {finding}. Required invoice fields remain unresolved, so this is not a completed invoice validation.'
     if row.get('available') is None: return 'The item is not in the inventory snapshot.'
     if row.get('available')==0: return 'The recorded stock is zero.'
     difference=row.get('difference')
@@ -481,6 +525,7 @@ def export_record(result):
         'stages':stages(result),
         'metrics':execution_metrics(result),
         'provider_failure':result.get('provider_failure'),
+        'partial_validation':result.get('partial_validation'),
         'failure_explanation':failure_explanation(result.get('provider_failure')) if result.get('provider_failure') or 'model_failure' in (result.get('reason_codes') or []) else None,
     }
 
