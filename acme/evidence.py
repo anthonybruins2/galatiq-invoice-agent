@@ -92,6 +92,11 @@ class EvidenceStore:
                 if changed!=1: raise AccessError('previous source is no longer active')
                 self.db.execute('UPDATE sources SET refreshed=?,effective=? WHERE id=?',(stamp(),effective,sid))
         return sid
+    def describe(self,sid):
+        row=self.db.execute('SELECT name,scope,status,refreshed,effective FROM sources WHERE id=?',(sid,)).fetchone()
+        if not row: raise AccessError('source unavailable or outside scope')
+        name,scope,status,refreshed,effective=row
+        return {'id':sid,'name':name,'scope':scope,'status':status,'refreshed':refreshed,'effective':effective,'version':sid,'content_hash':sid,'source_type':Path(name).suffix.lower()}
     def get(self,sid,scope='invoice:local'):
         row=self.db.execute('SELECT status,scope,effective FROM sources WHERE id=?',(sid,)).fetchone()
         if not row or row[:2]!=('active',scope): raise AccessError('source unavailable or outside scope')

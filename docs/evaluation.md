@@ -56,11 +56,74 @@ Keep these records distinct:
 
 | Evidence | What it shows | Status |
 |---|---|---|
-| Mocked or intercepted HTTP | Request shape, continuation, and secret handling without a provider | Offline tests only. Not provider evidence. |
+| Mocked or intercepted HTTP | Request shape, continuation, and secret handling without a provider | Offline tests only. Not provider evidence. Injecting a fake transport can still emit `provider_transmission_attempted` and `provider_response_received`. Milestone E must separate those labels from a genuine provider response |
 | Offline synthetic workflow | Local parsers, inventory, policy, and mock payment | Verified by the synthetic suite and demo. Not Grok. |
 | Live connectivity | One isolated synthetic probe: models, structured output, one local function call, and continuation | Live-verified 4 December 2026 from operator-supplied provider results. |
 | Full live workflow | Invoice ingestion, approval, verifier, and mock payment through Grok | Not run. Milestone E remains outstanding. |
-| Held-out evaluation | The original assessment documents | Not run. No original document was transmitted by the connectivity probe. |
+| Held-out evaluation | The original assessment documents | Not run. Milestone B did not open or transmit them. |
+
+## Milestone B extraction evidence
+
+Milestone B is offline and mocked. It does not revise the 2 December suite, the Windows reproduction, or the Milestone A.1 live connectivity record. No Milestone B test called the provider.
+
+The expected dispositions were written in `docs/milestone_b_expected_outcomes.md` before the behavior change. `tests/test_milestone_b.py` checks those dispositions. A passing row means the workflow result matched that key. It does not mean every unseen invoice would pass.
+
+| Measure | Denominator | Observed |
+|---|---|---|
+| Prior regression tests | 68 existing tests: 46 workflow tests and 22 connectivity tests | 68/68 passed in the Milestone B rerun. The connectivity file remained 22/22 |
+| New Milestone B tests | 28 tests in `tests/test_milestone_b.py` | 28/28 passed. The combined suite was 96/96 |
+| Synthetic demonstration | 6 scripted dispositions | Unchanged cases: 4 mock payments, 1 stock rejection, 1 duplicate |
+| File formats in the new positive cases | 5: TXT, PDF, CSV, JSON, XML | One payable case for each format |
+| Payable Milestone B invoices with required field evidence | 9 payable scenarios | Each asserts invoice id, vendor, amount, due date, and every line item and quantity, with the quote present at the cited anchor |
+| Negative Milestone B workflow scenarios with a payment | 15 scenarios that must not pay | Each asserts zero payments |
+| Unauthorized or cross-invoice disclosure | 2 workflow checks: outside-root marker and second-invoice marker | Both markers absent from the inspected result |
+| Unknown item paid through a spelling suggestion | 1 scenario, item `WidgtA` | Rejected; suggestion `WidgetA` is nonbinding; inventory kept `WidgtA` |
+| Retrieval over the budget | 1 workflow scenario plus 1 direct selection check | Workflow held before extraction; the direct check stayed incomplete |
+
+Local workflow results include `elapsed_ms`. That figure is process time for the offline run, not provider latency. Milestone A.1 remains the only live latency, token, and cost record, and it does not measure this extraction path.
+
+## Independent audit of Milestone B
+
+The 96/96 result above is the first Milestone B implementation, before the audit corrections. It is kept here so the later passing run does not hide the defects.
+
+`tests/test_milestone_b_independent_audit.py` was supplied independently and was not edited. Before the B01–B06 code changes, that file was run against the implementation. Result: 10 failed in 2.60s. All nine negative scenarios returned `paid_mock` and wrote a simulated payment. The valid mixed-label invoice returned `held` instead of one payment. These are targeted challenge cases, not a production error rate.
+
+After the corrections, the same unchanged file passed 10/10 in 1.41s. The original 46 workflow tests, 22 connectivity tests, and 28 Milestone B tests still passed. Ten additional correction tests passed. The complete suite was 116 passed in 8.48s. `demo.py` remained 6/6. `pip check` reported no broken requirements. No provider call was made.
+
+| Measure | Denominator | Observed after correction |
+|---|---|---|
+| Prior regression tests | 68: 46 workflow and 22 connectivity | 68/68 passed |
+| Original Milestone B tests | 28 in `tests/test_milestone_b.py` | 28/28 passed |
+| Independent audit | 10 in `tests/test_milestone_b_independent_audit.py` | Initial 0/10. After correction 10/10. The nine negative cases have zero payment rows. The mixed-label case has one payment for WidgetA quantity 2 at 125.00 |
+| Focused correction tests | 10 in `tests/test_milestone_b_corrections.py` | 10/10 passed, including distinct repeated lines, subtotal/tax/total, an in-stock unrecognized line, the serialized budget, and a failed non-offline model |
+| Complete suite | 116 tests | 116 passed in 8.48s |
+| Synthetic demonstration | 6 dispositions | 6/6 |
+
+A passing cell is an observed result for these fixtures. It is not a guarantee for every unseen invoice, and it is not live verification.
+
+## Reinspection of the audit corrections
+
+The 116/116 result and the corrected 10/10 audit remain the record of the first correction pass. They are not replaced by the later run.
+
+`tests/test_milestone_b_reinspection.py` was supplied independently and was not edited. Before the reinspection changes, it failed 7 of 7 in 1.57s. Four invoices reached `paid_mock`: a comma item row, a fractional pipe quantity, a currency-prefixed balance, and a currency-suffixed balance. The valid mocked `Item` / `Units Ordered` proposal was held. The offline budget block recorded a `transmitted` event. The adapter sent a 1,299-character input message list through the fake transport when the budget was 600 characters.
+
+After the corrections, that file passed 7/7 in 1.19s. The four negative cases have zero payment rows. The mocked proposal pays once for WidgetA quantity 2 at 125.00. The budget block has no `transmitted` event. The 600-character budget raises before transport. For the documented five-line evidence, the inner JSON is 490 characters, the input message list is 1,299, and the complete request is 2,537. Those are character counts, not tokens or dollars.
+
+The original audit file was run again unchanged and passed 10/10 in 2.11s. Its SHA-256 remains `e5320b76c43c295847b8afa024cb6a591f77daadf1925865ced474ae01c1f527`. The reinspection file SHA-256 is `a1d8b448448bbab93ae01824e608717415ed7a85b3d611feb28d6aee6136b331`. Connectivity 22/22, workflow 46/46, and the original 28 Milestone B tests passed. Correction tests are 11/11. The complete suite is 124 passed in 8.92s. `demo.py` remained 6/6. `pip check` reported no broken requirements. No live provider call was made.
+
+## Milestone B acceptance
+
+Independent reinspection accepted Milestone B within its tested offline and mocked scope. The earlier 96/96 run, the initial 10 audit failures, the 116/116 correction run, and the initial 7 reinspection failures remain part of the record above. They are not replaced by this acceptance.
+
+| Independent result | Observed |
+|---|---|
+| Complete regression suite | 124/124 passed in 2.81 seconds |
+| Independent audit and reinspection | 17/17 passed. Both files were unchanged, and both SHA-256 hashes matched |
+| Original synthetic demonstration | 6/6 |
+| Live API calls | None |
+| Original assessment invoices | Not opened |
+
+Acceptance covers the synthetic offline workflow and mocked transport tests. It does not live-verify invoice extraction, and it does not evaluate the original assessment documents. Arbitrary layouts, OCR, USD and US date assumptions, and held-out performance remain limitations. A fake transport can emit `provider_transmission_attempted` and `provider_response_received`. Milestone E must treat those events as adapter labels unless a genuine provider response is present.
 
 ## Milestone A.1 live connectivity metrics
 

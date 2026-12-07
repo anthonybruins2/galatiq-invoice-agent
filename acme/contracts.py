@@ -12,6 +12,8 @@ class Config(Strict):
     high_value_threshold: str = '10000.00'
     max_file_bytes: int = Field(default=2_000_000, ge=1, le=10_000_000)
     max_evidence_chars: int = Field(default=24000, ge=100, le=100000)
+    retrieval_budget_chars: int = Field(default=24000, ge=1, le=100000)
+    model_input_budget_chars: int = Field(default=100000, ge=1, le=300000)
     max_model_calls: int = Field(default=8, ge=1, le=20)
     max_output_tokens: int = Field(default=3500, ge=100, le=10000)
     timeout_seconds: int = Field(default=30, ge=1, le=120)
@@ -59,6 +61,25 @@ class Critique(Strict):
     evidence_ids: list[str]
     issue_code: Literal['none','decision_conflict','missing_evidence','uncertain']
 
-class InputError(Exception): pass
+class FieldVerification(Strict):
+    field: str
+    status: Literal['verified','unresolved']
+    anchor: str | None = None
+
+class ExtractionHandoff(Strict):
+    coverage: Literal['complete','incomplete']
+    continue_to_validation: bool
+    reason_codes: list[str]
+    conflicts: list[str]
+    fields: list[FieldVerification]
+    retrieval_coverage: Literal['complete','incomplete'] = 'complete'
+    recognition_coverage: Literal['complete','incomplete'] = 'complete'
+    extraction_coverage: Literal['complete','incomplete'] = 'complete'
+    verification_coverage: Literal['complete','incomplete'] = 'complete'
+
+class InputError(Exception):
+    def __init__(self, message='', codes=None):
+        super().__init__(message)
+        self.codes = list(codes or [])
 class AccessError(Exception): pass
 class ModelError(Exception): pass

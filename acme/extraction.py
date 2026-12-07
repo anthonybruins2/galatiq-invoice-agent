@@ -5,6 +5,7 @@ from datetime import date, datetime
 from .contracts import Fact, Line, Invoice, InputError
 
 ALIASES={'invoice_id':{'invoiceid','invoicenumber','invoice','invoiceno','id','invoice#','invoiceref'},'vendor':{'vendor','supplier','vendorname','suppliername'},'amount':{'amount','total','totalamount','invoicetotal','amountdue','grandtotal','totaldue','totalinvoiceamount'},'due_date':{'duedate','paymentdue','due'},'item':{'item','name','product','sku','itemname','description','productname'},'quantity':{'qty','quantity','units'}}
+LINE_RE=re.compile(r'\s*(?:[-*]\s*)?([\w -]+?)\s+(?:[xX×]\s*|\(?(?:qty|quantity)\s*[:=]?\s*)(-?\d+)\)?\s*',re.I)
 def keynorm(s): return re.sub(r'[^a-z0-9#]','',s.lower())
 def parse_label(text):
     if ':' not in text: return None,None
@@ -41,7 +42,7 @@ def offline_extract(passages):
                 items.append(Line(item=current,quantity=fact)); current=None
             else: raise InputError('quantity without item')
         else:
-            m=re.fullmatch(r'\s*(?:[-*]\s*)?([\w -]+?)\s+(?:[xX×]\s*|\(?(?:qty|quantity)\s*[:=]?\s*)(-?\d+)\)?\s*',text,re.I)
+            m=LINE_RE.fullmatch(text)
             if m and not current:
                 items.append(Line(item=Fact(value=m[1].strip(),anchor=anchor,quote=text),quantity=Fact(value=m[2],anchor=anchor,quote=text)))
             elif re.search(r'\b(?:qty|quantity)\s*[:=]',text,re.I) and k not in ALIASES['quantity']:
