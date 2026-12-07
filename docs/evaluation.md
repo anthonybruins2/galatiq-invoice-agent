@@ -125,6 +125,63 @@ Independent reinspection accepted Milestone B within its tested offline and mock
 
 Acceptance covers the synthetic offline workflow and mocked transport tests. It does not live-verify invoice extraction, and it does not evaluate the original assessment documents. Arbitrary layouts, OCR, USD and US date assumptions, and held-out performance remain limitations. A fake transport can emit `provider_transmission_attempted` and `provider_response_received`. Milestone E must treat those events as adapter labels unless a genuine provider response is present.
 
+## Milestone C approval and critique
+
+Milestone C removes the expected verdict from approval and critique inputs. The measured run below is offline and mocked. It does not revise the Milestone B acceptance table, the Milestone A.1 live connectivity record, or the held-out invoice evaluation. No Milestone C test called the provider.
+
+| Measure | Denominator | Observed |
+|---|---|---|
+| Historical regression tests | 124 tests accepted with Milestone B | 124/124 still passed inside the 144-test run |
+| New Milestone C tests | 20 tests in `tests/test_milestone_c.py` | 20/20 passed in 2.68s |
+| Independent Milestone B audit and reinspection | 17 tests | 17/17 passed in 2.21s |
+| Complete suite | 144 tests | 144 passed in 11.61s |
+| Original demonstration | 6 dispositions | 6/6 |
+| Expected-answer fields in captured approval and critique payloads | the recording test and the five mocked request bodies | 0 payloads contained `required_decision`, `required_reason`, or another expected-verdict key |
+| Incorrect simulated payments in the negative Milestone C cases | stock, unknown, zero stock, nonpositive quantity, high value, disagreement, collusion, forged evidence, false stock claim, malformed output, model failure, budget exhaustion, conservative hold, and denied payment tool | 0 payments |
+| Unsupported material claim that authorized payment | 1 false stock claim on an otherwise payable invoice | held, 0 payments |
+| Unauthorized tool execution | 1 `mock_payment` request from the validation role | denied, 0 payments |
+| Cross-invoice disclosure | 1 sibling invoice marker | absent from the approval payload and result |
+| Initial disagreements in the focused correction cases | 3 scripted first-pass disagreements | 1 was corrected and paid; 2 stayed unresolved and unpaid |
+| Approval correction cycles | maximum authorized | 1, and the measured disagreement runs used 1 |
+| Model calls on the clean offline path | extraction, two validation calls, approval, critique | 5 |
+| Model calls on an unresolved disagreement | the clean path plus one approval and critique retry | 7 |
+| Model-call budget stop | configured limit 4 | stopped at 4, before payment |
+
+Local `elapsed_ms` on these runs is process time. It is not provider latency. The demonstration timings were 99.81, 37.26, 33.71, 42.62, 30.65, and 15.42 ms. A passing row is not a production or savings claim. This 144/144 result is the pre-audit Milestone C suite. The independent audit below does not replace it.
+
+## Milestone C independent audit
+
+`tests/test_milestone_c_independent_audit.py` was run before the corrections. Its SHA-256 remained `8ad718fc5ad1e0155f196db435cc480e2fc85ebcbd3bf1fcb4a637eaea64fc24`. The file was not modified. The run was offline. It did not call the provider.
+
+| Stage | Result |
+|---|---|
+| Before corrections | 8 failed in 2.32s. Seven cases wrote a simulated payment. One correction payload contained the unvalidated critique instruction and did not pay |
+| After corrections | 8 passed in 2.47s. The seven financial challenges had zero payments. The correction payload did not contain the unvalidated instruction |
+| Existing Milestone C tests | 20 passed in 2.67s |
+| Focused correction tests | 3 passed in 1.61s: repeated positive lines pay; agent agreement on a negative offset does not pay; model feedback is not the retry instruction |
+| Independent Milestone B files | 17 passed in 2.22s. Both prior hashes matched |
+| Complete suite | 155 passed in 12.17s |
+| Demonstration | 6/6 |
+
+The 152 tests present before the three focused correction tests are the prior 144 plus these 8 audit tests. No expected-answer field was added. A failed model request still does not fall back to the offline substitute. The approval retry remains one cycle. Provider-labeled events from an injected transport remain adapter labels, not live Grok evidence.
+
+## Milestone C acceptance
+
+Independent reinspection accepted Milestone C within its tested offline and mocked scope. The 144/144 pre-audit suite, the initial 8 audit failures, the post-correction 8/8 audit, and the local 155/155 run in 12.17 seconds remain part of the record above. They are not replaced by this acceptance.
+
+| Independent result | Observed |
+|---|---|
+| Complete regression suite | 155/155 passed in 4.37 seconds |
+| Milestone C independent audit | 8/8 passed |
+| Combined Milestone B and C independent audits | 25/25 passed |
+| Original synthetic demonstration | 6/6 |
+| Independent test-file SHA-256 hashes | All three matched |
+| `tests/test_milestone_c.py` comparison | Only the `high-value-threshold` rule reference was added to the mocked critique helper. No behavioral assertion was weakened |
+| Live API calls | None |
+| Original assessment invoices | Not opened |
+
+Acceptance covers the synthetic offline workflow and mocked transport tests. It does not live-verify approval or critique. Raw untrusted model feedback remains in diagnostic traces; Milestone D must address log minimization, sanitization, and unnecessary disclosure. Milestone E must distinguish an injected mock transport from genuine provider execution, and it must verify actual Grok approval and critique behavior, structured-output compatibility, and evidence-coverage compliance. Full live invoice processing and original assessment invoice evaluation remain unverified. A passing suite is not a production or savings claim.
+
 ## Milestone A.1 live connectivity metrics
 
 Execution date: 4 December 2026. Provenance: operator-supplied live output summarized in `docs/evidence/milestone_a1_live_summary.json`. This is not a raw API response. The run passed with exit code 0, evidence `provider_response`, requested and provider-returned model `grok-4.7`, 4 HTTP requests, and 3 completed inference responses. Structured output, the local WidgetA lookup of 15 units, matching continuation identifiers, and final corroboration passed. Usage accounting was complete. The `x-zero-data-retention` header was false, so this run does not support a zero-data-retention claim.

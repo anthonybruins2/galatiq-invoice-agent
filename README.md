@@ -77,11 +77,12 @@ flowchart TD
 | `acme/model.py` | Offline substitute and xAI Responses API adapter (HTTPS via Python standard library) |
 | `acme/tools.py` | Scoped, validated local inventory registry; persistent identity ledger; mock payment |
 | `acme/workflow.py` | Explicit application-controlled routing, handoffs, approval and critique loop, fail-closed gate, traces |
+| `acme/review.py` | Fact-based offline approval substitute, critique comparison, and the application check that a recommendation is supported |
 | `tests/` | Regression tests; synthetic fixtures only, including a mocked HTTP transport |
 | `demo.py` | Isolated, human-readable end-to-end demo |
 | `docs/` | Requirements traceability, decisions, evaluation and actual synthetic trace |
 
-The app is a fixed domain workflow rather than autonomous general-purpose delegation. The four live reasoning roles use separate calls: extraction, inventory tool selection/continuation, approval, verifier. The deterministic orchestrator owns routes and the final gate. Native Grok multi-agent mode is not used: the official multi-agent guide (updated Nov 30, 2026) explicitly excludes custom client-side tools and readable intermediate sub-agent state. A custom orchestration solution is permitted by the case. The selected single-model API supports function calls and structured outputs. The invoice workflow has not made a live API request. The separate connectivity probe has, and that evidence is limited to the synthetic checkpoint.
+The app is a fixed domain workflow rather than autonomous general-purpose delegation. The four live reasoning roles use separate calls: extraction, inventory tool selection/continuation, approval, verifier. The deterministic orchestrator owns routes and the final gate. Native Grok multi-agent mode is not used: the official multi-agent guide (updated Nov 30, 2026) explicitly excludes custom client-side tools and readable intermediate sub-agent state. A custom orchestration solution is permitted by the case. The selected single-model API supports function calls and structured outputs. The invoice workflow has not made a live API request. The separate connectivity probe has, and that evidence is limited to the synthetic checkpoint. Approval and critique receive verified facts, inventory rows, policy rules, and evidence identifiers. They do not receive the application's expected verdict. Each invoice line is judged before positive quantities are summed, and a correction retry receives application text rather than raw model feedback. Details are in `docs/milestone_c_orchestration.md`.
 
 ### Data, RAG, and source lifecycle
 

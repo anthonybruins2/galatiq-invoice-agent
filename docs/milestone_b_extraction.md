@@ -156,5 +156,5 @@ A new file format still belongs in `PARSERS` in `acme/evidence.py`, with a locat
 - The 96/96 result did not catch the first audit. The later 116/116 result did not catch the seven-case reinspection. The current 124/124 result and 6/6 demo are observed outcomes for these fixtures. They are not a universal safety or correctness guarantee, and they are not a live measurement. Character budgets are not token or monetary limits.
 - USD and US date forms remain assumptions. An explicit non-USD currency holds. Tax and discount are not invented when the source does not state them.
 - A transport failure can still leave usage unknown for a live request. That gap stays in the accepted connectivity script and was not changed here.
-- Approval still receives the application's `required_decision` until Milestone C. Vendor identity merging waits for Milestone D.
+- Approval and critique no longer receive the application's `required_decision`. Vendor identity merging waits for Milestone D.
 - Passing these synthetic cases is not a universal guarantee, and it is not a live measurement of invoice processing.

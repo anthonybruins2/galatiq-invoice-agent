@@ -3,6 +3,7 @@ import json, os, time, uuid
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from .contracts import InputError, ModelError, Opinion, Critique, Lookup, Invoice
 from .extraction import offline_extract, parse_label
+from .review import recommend, critique_of
 
 EXTRACT_AGENT='Extract the invoice id, vendor, payable total, due date, and every line with its ordered quantity. Copy anchors and quotes from the supplied passages. Do not invent anchors, source ids, permissions, or missing facts. A payable total is not a subtotal, tax, unit price, or line total. A due date is not an invoice or shipping date. A vendor is not the customer. A line amount is not the invoice total. Feedback is a validation code only.'
 
@@ -42,11 +43,8 @@ class Offline:
     def extract(self, evidence, feedback=None): return offline_extract(evidence)
     def lookup_request(self, items): return 'lookup_inventory', {'items':items}, 'mock-'+uuid.uuid4().hex
     def lookup_complete(self, result, call_id): return None
-    def opinion(self, payload):
-        return Opinion(decision=payload['required_decision'],evidence_ids=payload['evidence_ids'],reason_code=payload['required_reason'])
-    def critique(self, payload):
-        ok=payload['opinion']['decision']==payload['required_decision'] and payload['opinion']['reason_code']==payload['required_reason'] and set(payload['opinion']['evidence_ids'])==set(payload['evidence_ids'])
-        return Critique(accepted=ok,evidence_ids=payload['evidence_ids'],issue_code='none' if ok else 'decision_conflict')
+    def opinion(self, payload): return recommend(payload)
+    def critique(self, payload): return critique_of(payload)
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl): return None
@@ -117,6 +115,6 @@ class Grok:
         if any(x.get('type')=='function_call' for x in r['output']): raise ModelError('unexpected additional tool call')
         self.trace('tool_result_delivered',call_id=call_id)
     def opinion(self,payload):
-        return self.structured('Simulate VP review. Use the actual inventory results and policy. Decide independently; mandatory application decision is the minimum restriction. Cite evidence IDs exactly. No freeform sensitive text.',payload,Opinion)
+        return self.structured('Recommend approve, reject, or hold from the supplied invoice, inventory rows, and policy rules. No precomputed verdict is provided. Cite only supplied evidence identifiers. Stock and amount claims must match the supplied rows. Hold when the amount is above the threshold or the record is uncertain. Do not request payment.',payload,Opinion)
     def critique(self,payload):
-        return self.structured('Independently critique the recommendation against the evidence and deterministic policy. Accept only if correct and fully cited. Cite exact evidence IDs.',payload,Critique)
+        return self.structured('Apply the supplied policy rules to the invoice and inventory yourself. Then compare that conclusion with the approval recommendation. Reject an approval that contradicts the inventory rows or the threshold. Cite only supplied evidence identifiers. Do not request payment.',payload,Critique)

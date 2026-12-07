@@ -51,15 +51,31 @@ class Stock(Strict):
     stock: int | None
     source: str
 
+class StockClaim(Strict):
+    item: str
+    stock: int | None
+    requested: int
+
 class Opinion(Strict):
     decision: Literal['approve','hold','reject']
     evidence_ids: list[str]
     reason_code: Literal['all_checks_pass','validation_failed','high_value_review','insufficient_evidence','uncertain']
+    rationale: str = ''
+    rule_refs: list[str] = []
+    risks: list[str] = []
+    unresolved: list[str] = []
+    stock_claims: list[StockClaim] = []
+    amount_claim: str | None = None
 
 class Critique(Strict):
     accepted: bool
     evidence_ids: list[str]
     issue_code: Literal['none','decision_conflict','missing_evidence','uncertain']
+    disposition: Literal['approve','hold','reject'] = 'hold'
+    discrepancies: list[str] = []
+    rule_refs: list[str] = []
+    feedback: str = ''
+    unresolved: bool = True
 
 class FieldVerification(Strict):
     field: str
