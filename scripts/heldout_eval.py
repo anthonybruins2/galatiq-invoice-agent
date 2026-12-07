@@ -347,34 +347,98 @@ def prepare_runtime(runtime):
     if rows!=SEED or payments!=0: raise SystemExit('The new ledger did not have the four seed rows and zero payments. No invoice was processed.')
     return Config.model_validate({'invoice_root':'data','runtime_dir':str(runtime),'allow_external_evidence':False})
 
-def run_offline(directory, key, runtime, invoice_root):
+def _provider_events(result):
+    """Metering and failure labels only. Document text and the evaluation key stay out."""
+    events=[]
+    saw_failure=False
+    for event in result.get('trace') or []:
+        name=event.get('event')
+        if name=='provider_response_received':
+            usage=event.get('usage') or {}
+            events.append({'event':name,'elapsed_ms':event.get('elapsed_ms'),'input_tokens':usage.get('input_tokens'),'output_tokens':usage.get('output_tokens'),'total_tokens':usage.get('total_tokens'),'cost_in_usd_ticks':usage.get('cost_in_usd_ticks')})
+        elif name=='model_failure':
+            saw_failure=True
+            events.append({key:event.get(key) for key in ('event','error_type','category','status_code','transient','role','attempt')})
+    failure=result.get('provider_failure')
+    if isinstance(failure, dict) and not saw_failure:
+        events.append({'event':'provider_failure',**{key:failure.get(key) for key in ('error_type','category','status_code','transient','role','attempt')}})
+    return events
+
+def _one_record(path, result, expected, keep_provider):
+    verified,total=_evidence_counts(result)
+    invoice=result.get('invoice') if isinstance(result.get('invoice'), dict) else {}
+    record={'filename':path.name,'source_id':result.get('source_id'),'mode':result.get('mode'),'status':result.get('status'),
+            'reason_codes':result.get('reason_codes'),'validation':result.get('validation'),'invoice':invoice,
+            'field_evidence':result.get('field_evidence'),'inventory':result.get('inventory'),'approval':result.get('approval'),
+            'critique':result.get('critique'),'policy_outcome':result.get('policy_outcome'),'payment':result.get('payment'),
+            'elapsed_ms':result.get('elapsed_ms'),'correction_count':result.get('correction_count') or 0,
+            'extraction_repeats':_trace_count(result,'correction_requested','ingestion'),
+            'provider_responses':_trace_count(result,'provider_response_received'),'model_calls':result.get('model_calls'),
+            'roles_agree':_roles_agree(result),'evidence_verified':verified,'evidence_total':total,
+            'extraction_complete':all(invoice.get(name) not in (None,'') for name in ('invoice_id','vendor','amount','due_date')) and bool(invoice.get('items')),
+            'application_failure':result.get('status') is None,'error':result.get('error'),'run_id':result.get('run_id'),
+            'expected':expected.get(path.name),'comparison':compare_document(result, expected.get(path.name))}
+    if keep_provider: record['provider_events']=_provider_events(result)
+    return record
+
+def run_batch(directory, key, runtime, invoice_root, mode='offline', model_factory=None, allow_external=False):
     from acme.workflow import Workflow
-    cfg=prepare_runtime(runtime).model_copy(update={'invoice_root':str(Path(invoice_root).resolve()),'runtime_dir':str(Path(runtime).resolve())})
+    cfg=prepare_runtime(runtime).model_copy(update={'invoice_root':str(Path(invoice_root).resolve()),'runtime_dir':str(Path(runtime).resolve()),'allow_external_evidence':bool(allow_external)})
     expected={row['filename']:row for row in key.get('documents') or []}
-    workflow=Workflow(cfg, 'offline')
+    workflow=Workflow(cfg, 'offline' if mode=='offline' else 'grok', model_factory=model_factory)
+    required='offline_mock' if mode=='offline' else 'grok_live'
     records=[]
     for path in list_documents(directory):
         try:
             result=workflow.run(path)
         except Exception as exc:
             result={'file':path.name,'status':None,'mode':None,'reason_codes':['application_failure'],'error':type(exc).__name__,'trace':traceback.format_exc(),'payment':None,'elapsed_ms':None}
-        if result.get('mode') not in (None,'offline_mock'):
-            raise SystemExit('A result was not offline_mock. Evaluation stopped without switching modes.')
-        verified,total=_evidence_counts(result)
-        invoice=result.get('invoice') if isinstance(result.get('invoice'), dict) else {}
-        record={'filename':path.name,'source_id':result.get('source_id'),'mode':result.get('mode'),'status':result.get('status'),
-                'reason_codes':result.get('reason_codes'),'validation':result.get('validation'),'invoice':invoice,
-                'field_evidence':result.get('field_evidence'),'inventory':result.get('inventory'),'approval':result.get('approval'),
-                'critique':result.get('critique'),'policy_outcome':result.get('policy_outcome'),'payment':result.get('payment'),
-                'elapsed_ms':result.get('elapsed_ms'),'correction_count':result.get('correction_count') or 0,
-                'extraction_repeats':_trace_count(result,'correction_requested','ingestion'),
-                'provider_responses':_trace_count(result,'provider_response_received'),'model_calls':result.get('model_calls'),
-                'roles_agree':_roles_agree(result),'evidence_verified':verified,'evidence_total':total,
-                'extraction_complete':all(invoice.get(name) not in (None,'') for name in ('invoice_id','vendor','amount','due_date')) and bool(invoice.get('items')),
-                'application_failure':result.get('status') is None,'error':result.get('error'),'run_id':result.get('run_id'),
-                'expected':expected.get(path.name),'comparison':compare_document(result, expected.get(path.name))}
-        records.append(record)
+        if result.get('mode') not in (None, required):
+            raise SystemExit(f'A result was {result.get("mode")}. Evaluation stopped. Offline mode was not substituted.')
+        records.append(_one_record(path, result, expected, keep_provider=mode=='grok'))
     return cfg,records
+
+def run_offline(directory, key, runtime, invoice_root):
+    return run_batch(directory, key, runtime, invoice_root, mode='offline', allow_external=False)
+
+def aggregate_provider(records):
+    """Sum returned meters. A missing meter stays null instead of becoming zero."""
+    responses=failures=0
+    sums={'input_tokens':0,'output_tokens':0,'total_tokens':0,'cost_in_usd_ticks':0}
+    known={key:True for key in sums}
+    latency=0
+    saw=False
+    for record in records:
+        for event in record.get('provider_events') or []:
+            if event.get('event') in ('model_failure','provider_failure'):
+                failures+=1
+                continue
+            if event.get('event')!='provider_response_received': continue
+            saw=True
+            responses+=1
+            latency+=event.get('elapsed_ms') or 0
+            for key in sums:
+                if event.get(key) is None: known[key]=False
+                else: sums[key]+=event[key]
+    def measured(key):
+        return sums[key] if saw and known[key] else None
+    ticks=measured('cost_in_usd_ticks')
+    cost=None if ticks is None else str((Decimal(ticks)/Decimal('10000000000')).quantize(Decimal('0.000001')))
+    if not saw and not failures: measurement='unavailable'
+    elif saw and all(known.values()) and not failures: measurement='complete'
+    else: measurement='incomplete'
+    return {'responses':responses,'provider_failures':failures,'input_tokens':measured('input_tokens'),'output_tokens':measured('output_tokens'),'total_tokens':measured('total_tokens'),'provider_latency_ms':latency if saw else None,'cost_ticks':ticks,'api_cost_usd':cost,'cost_basis':'provider-reported ticks / 10000000000' if cost is not None else 'unavailable','token_price_estimate':'unavailable','measurement':measurement}
+
+def duplicate_receipts(records):
+    seen={}
+    rows=[]
+    for record in records:
+        payment=record.get('payment') or {}
+        payment_id=payment.get('payment_id')
+        if record.get('status')=='paid_mock' and payment_id: seen[payment_id]=record['filename']
+        if record.get('status')=='duplicate':
+            rows.append({'filename':record['filename'],'payment_id':payment_id,'matches_recorded_payment':payment_id in seen})
+    return {'duplicates':len(rows),'matched':sum(1 for row in rows if row['matches_recorded_payment']),'rows':rows}
 
 def ledger_rows(runtime):
     database=Path(runtime)/'inventory.db'
@@ -407,6 +471,27 @@ def write_evaluation(directory, key_path, runtime, label='offline-evaluation'):
     (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
     return record
 
+def write_live_evaluation(directory, key_path, runtime, authorize=False, model_factory=None):
+    """Opt-in live scoring. The frozen key is applied only after each workflow result returns."""
+    if authorize is not True:
+        raise SystemExit('Live evaluation is disabled. Re-run with --authorize-live-transmission only after a separate approval to send the public assessment documents. No invoice was processed.')
+    key=load_key(key_path)
+    output=Path(runtime)/'evaluation'
+    if (output/'evaluation_record.json').exists(): raise SystemExit('This evaluation directory already has a record. No invoice was reprocessed.')
+    cfg,records=run_batch(directory, key, runtime, directory, mode='grok', model_factory=model_factory, allow_external=True)
+    output.mkdir(parents=True, exist_ok=True)
+    metrics=summarize(records, key)
+    payments=ledger_rows(runtime)
+    record={'evaluation_label':'live-evaluation','held_out_unseen':False,'git_revision':git_revision(Path(__file__).resolve().parents[1]),'source_state':source_state(Path(__file__).resolve().parents[1]),'harness_sha256':sha256(Path(__file__).resolve()),'created':datetime.now(timezone.utc).isoformat(),
+            'dataset_manifest':dataset_manifest(directory),'key_path':str(Path(key_path).resolve()),'key_sha256':sha256(key_path),'key_id':key.get('key_id'),
+            'processing_order':[item['filename'] for item in records],'mode':'grok_live','inventory_seed':SEED,
+            'config':cfg.model_dump(),'metrics':metrics,'provider':aggregate_provider(records),'duplicate_receipts':duplicate_receipts(records),'ledger':payments,
+            'limitations':['The frozen key is scored locally after the workflow returns. It is not sent to the provider.','A missing provider token, latency, or cost meter stays null.','Rejected and held amounts are not savings.','This command transmits invoice text only when --authorize-live-transmission is present.']}
+    (output/'evaluation_record.json').write_text(json.dumps(record, indent=2, default=str), encoding='utf-8')
+    (output/'invoice_results.json').write_text(json.dumps(records, indent=2, default=str), encoding='utf-8')
+    (output/'summary.md').write_text(_summary_text(record), encoding='utf-8')
+    return record
+
 def _summary_text(record):
     metrics=record['metrics']
     lines=['# Held-out offline evaluation','',f"Git revision: {record['git_revision']}",f"Key: {record['key_id']} ({record['key_sha256']})",f"Mode: {record['mode']}",'', '## Coverage', f"Attempted {metrics['documents_attempted']} of {metrics['documents_expected']} expected documents.", f"Application failures: {metrics['application_failures']}. Held results: {metrics['held']}.", f"Named obligations: {metrics['unique_obligations_named_by_key']}. Documents without an obligation id: {metrics['documents_not_grouped']}.", f"Disposition ground truth: {metrics['ground_truth_disposition_coverage']['numerator']} of {metrics['ground_truth_disposition_coverage']['denominator']}. Unknown dispositions: {metrics['unknown_dispositions']}.", '', '## Rates']
@@ -414,7 +499,9 @@ def _summary_text(record):
         lines.append(f"{label}: {score['numerator']} / {score['denominator']}")
     time=metrics['application_time_ms']
     enhanced=metrics['enhanced']
-    lines.extend(['', '## Time', f"Count {time['count']}; total {time['total']} ms; mean {time['mean']} ms; median {time['median']} ms; p90 {time['p90']} ms.", time['percentile_method'], 'Provider latency, tokens, and cost: unavailable.', '', '## Original counts', 'False approvals: '+str(metrics['false_approvals'])+'. False rejections: '+str(metrics['false_rejections'])+'. Unexpected holds, excluding expected duplicates: '+str(metrics['unexpected_holds'])+'.', 'Unexpected holds, including expected duplicates: '+str(enhanced['unexpected_holds_including_expected_duplicates'])+'.', 'Missing required fields: '+str(enhanced['missing_required_fields'])+'. Incorrect populated fields: '+str(enhanced['incorrect_populated_fields'])+'.', 'Inventory stage: '+enhanced['inventory_stage_status']+f". Not reached {enhanced['inventory_not_reached']}; incorrect {enhanced['inventory_incorrect']}; correct {enhanced['inventory_correct']}.", 'Line items: '+json.dumps(enhanced['line_item_accuracy'], default=str)+'.', 'Payment amounts: '+json.dumps(enhanced['payment_amount_accuracy'], default=str)+'.', 'Currency: '+json.dumps(enhanced['currency_accuracy'], default=str)+'.', 'Hold reasons: '+json.dumps(enhanced['hold_reason_accuracy'], default=str)+'.', 'Obligation reconciliation: '+json.dumps(enhanced['obligation_reconciliation'], default=str)+'.', enhanced['evidence_denominator'], '', '## Ledger', json.dumps(record['ledger'], indent=2), '', 'Rejected and held amounts are not counted as savings.', 'Label: '+record.get('evaluation_label','')+'. This file is not an unseen held-out result unless a separate protocol says so.'])
+    provider_line='Provider latency, tokens, and cost: unavailable.'
+    if record.get('provider'): provider_line='Provider: '+json.dumps(record['provider'], default=str)
+    lines.extend(['', '## Time', f"Count {time['count']}; total {time['total']} ms; mean {time['mean']} ms; median {time['median']} ms; p90 {time['p90']} ms.", time['percentile_method'], provider_line, '', '## Original counts', 'False approvals: '+str(metrics['false_approvals'])+'. False rejections: '+str(metrics['false_rejections'])+'. Unexpected holds, excluding expected duplicates: '+str(metrics['unexpected_holds'])+'.', 'Unexpected holds, including expected duplicates: '+str(enhanced['unexpected_holds_including_expected_duplicates'])+'.', 'Missing required fields: '+str(enhanced['missing_required_fields'])+'. Incorrect populated fields: '+str(enhanced['incorrect_populated_fields'])+'.', 'Inventory stage: '+enhanced['inventory_stage_status']+f". Not reached {enhanced['inventory_not_reached']}; incorrect {enhanced['inventory_incorrect']}; correct {enhanced['inventory_correct']}.", 'Line items: '+json.dumps(enhanced['line_item_accuracy'], default=str)+'.', 'Payment amounts: '+json.dumps(enhanced['payment_amount_accuracy'], default=str)+'.', 'Currency: '+json.dumps(enhanced['currency_accuracy'], default=str)+'.', 'Hold reasons: '+json.dumps(enhanced['hold_reason_accuracy'], default=str)+'.', 'Obligation reconciliation: '+json.dumps(enhanced['obligation_reconciliation'], default=str)+'.', enhanced['evidence_denominator'], '', '## Ledger', json.dumps(record['ledger'], indent=2), '', 'Rejected and held amounts are not counted as savings.', 'Label: '+record.get('evaluation_label','')+'. This file is not an unseen held-out result unless a separate protocol says so.'])
     return '\n'.join(lines)+'\n'
 
 def main(argv=None):
@@ -426,13 +513,18 @@ def main(argv=None):
     worksheet.add_argument('--invoice-dir', required=True); worksheet.add_argument('--output', required=True); worksheet.add_argument('--text-dir', required=True)
     evaluate=commands.add_parser('evaluate')
     evaluate.add_argument('--invoice-dir', required=True); evaluate.add_argument('--key', required=True); evaluate.add_argument('--runtime', required=True); evaluate.add_argument('--label', default='offline-evaluation')
+    live=commands.add_parser('evaluate-live')
+    live.add_argument('--invoice-dir', required=True); live.add_argument('--key', required=True); live.add_argument('--runtime', required=True)
+    live.add_argument('--authorize-live-transmission', action='store_true')
     args=parser.parse_args(argv)
     if args.command=='manifest':
         Path(args.output).write_text(json.dumps(dataset_manifest(args.invoice_dir, args.source_record), indent=2), encoding='utf-8')
     elif args.command=='worksheet':
         write_worksheet(args.invoice_dir, args.output, args.text_dir)
+    elif args.command=='evaluate':
+        write_evaluation(args.invoice_dir, args.key, args.runtime, args.label)
     else:
-        if args.command=='evaluate': write_evaluation(args.invoice_dir, args.key, args.runtime, args.label)
+        write_live_evaluation(args.invoice_dir, args.key, args.runtime, authorize=args.authorize_live_transmission)
     return 0
 
 if __name__=='__main__': raise SystemExit(main())

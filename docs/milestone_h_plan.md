@@ -26,7 +26,15 @@ $runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-i
 
 Keep that runtime directory. It is the initial score. A later run needs a new directory and must be labeled as a post-evaluation correction. Do not point a live run at this ledger.
 
-A later live evaluation requires a separate transmission approval, a new empty runtime, `--mode grok` through the existing CLI, and the same frozen key. The held-out script has no live mode and will not perform that run.
+A later live evaluation uses the same documents, sorted order, frozen key, inventory seed, and a new empty runtime. `evaluate-live` does nothing until `--authorize-live-transmission` is present. That flag is a separate approval to send the public assessment documents. The command uses the genuine Grok workflow, does not fall back to offline, and scores the key only after each result returns.
+
+```powershell
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-live-$stamp"
+.\.venv\Scripts\python.exe scripts\heldout_eval.py evaluate-live --invoice-dir data\invoices --key (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review-FROZEN.json') --runtime $runtime --authorize-live-transmission
+```
+
+Set `XAI_API_KEY` in that terminal before the command. Do not print the key. Do not reuse an earlier runtime. Provider token totals, latency, and cost stay null when a returned meter is missing. Cost that is present is provider-reported ticks divided by 10,000,000,000. No token-price estimate is added.
 
 
 Do not run this plan until the operator authorizes it. Do not send the original files to a provider in the first run. Do not modify the files. Do not add a test or branch that names an original invoice id or its expected disposition.
