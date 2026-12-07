@@ -1,5 +1,34 @@
 # Milestone H evaluation plan
 
+The local tools are `scripts/prepare_original_dataset.ps1` and `scripts/heldout_eval.py`. A frozen human key is required before `evaluate` will process a file. The initial offline run and the accepted corrective offline run are recorded in `docs/evaluation.md`. This checkpoint's `evaluate` command remains offline.
+
+## Operator commands
+
+Obtain the documents locally. This copies bytes and does not print their contents:
+
+```powershell
+Set-Location 'C:\Users\abrui\OneDrive\Desktop\Galatiq\Technical Assessment Materials\acme-invoice-agent'
+.\scripts\prepare_original_dataset.ps1
+$record = Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\original-dataset-source.json'
+.\.venv\Scripts\python.exe scripts\heldout_eval.py manifest --invoice-dir data\invoices --source-record $record --output (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\original-dataset-manifest.json')
+.\.venv\Scripts\python.exe scripts\heldout_eval.py worksheet --invoice-dir data\invoices --output (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review.json') --text-dir (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-text')
+```
+
+Read the local text files and complete `ground-truth-review.json`. Leave a field null when the document does not establish it. The official validation phrases are already filled and are not payment instructions. Set `key_id`, set `frozen` to true, and save the file. Do not copy an application result into the key.
+
+Run the offline evaluation only after that save:
+
+```powershell
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$runtime = Join-Path $env:LOCALAPPDATA "acme-invoice-agent\runtime\milestone-h-initial-$stamp"
+.\.venv\Scripts\python.exe scripts\heldout_eval.py evaluate --invoice-dir data\invoices --key (Join-Path $env:LOCALAPPDATA 'acme-invoice-agent\runtime\ground-truth-review.json') --runtime $runtime
+```
+
+Keep that runtime directory. It is the initial score. A later run needs a new directory and must be labeled as a post-evaluation correction. Do not point a live run at this ledger.
+
+A later live evaluation requires a separate transmission approval, a new empty runtime, `--mode grok` through the existing CLI, and the same frozen key. The held-out script has no live mode and will not perform that run.
+
+
 Do not run this plan until the operator authorizes it. Do not send the original files to a provider in the first run. Do not modify the files. Do not add a test or branch that names an original invoice id or its expected disposition.
 
 ## Dataset

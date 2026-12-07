@@ -33,13 +33,52 @@ def flatten_json(value, path='$'):
         for i,v in enumerate(value): yield from flatten_json(v,f'{path}[{i}]')
     else: yield path, f'{path}: {json.dumps(value,ensure_ascii=False)}'
 
+_PACKED_LABEL=re.compile(r'\s{2,}(?=[A-Za-z][A-Za-z #]{0,30}:\s*\S)')
+def split_packed_labels(text):
+    """Separate two labeled fields that a renderer placed on one physical line."""
+    pieces=[]; rest=text.strip()
+    while rest:
+        match=_PACKED_LABEL.search(rest)
+        if not match or ':' not in rest[:match.start()]:
+            pieces.append(rest); break
+        pieces.append(rest[:match.start()].strip())
+        rest=rest[match.start():].strip()
+    return [piece for piece in pieces if piece]
+def _labeled_passages(prefix, lines):
+    passages=[]
+    for i,line in enumerate(lines,1):
+        pieces=split_packed_labels(line)
+        if len(pieces)==1: passages.append((f'{prefix}{i}', pieces[0]))
+        else:
+            for part,piece in enumerate(pieces,1): passages.append((f'{prefix}{i}/part:{part}', piece))
+    return passages
 def parse_txt(raw):
-    return [(f'line:{i}',t) for i,t in enumerate(raw.decode('utf-8-sig').splitlines(),1) if t.strip()]
+    return _labeled_passages('line:', [line for line in raw.decode('utf-8-sig').splitlines() if line.strip()])
 def parse_json(raw): return list(flatten_json(json.loads(raw.decode('utf-8-sig'),object_pairs_hook=unique_json,parse_float=str)))
+_SUMMARY_LABEL=re.compile(r'^(?:subtotal|grand\s*total|total|tax(?:\s*\([^)]*\))?|sales\s*tax|shipping|amount\s*due)\s*:?\s*$',re.I)
+_SUMMARY_NUMBER=re.compile(r'\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$')
+def _label_column(rows):
+    """A two-column sheet whose first cells are field names, not a headered item table."""
+    if len(rows[0])!=2: return False
+    from .extraction import ALIASES, keynorm
+    known=set().union(*ALIASES.values())
+    known.update({'date','unitprice','linetotal','tax','subtotal','note','notes','currency','paymentterms','taxamount','taxrate','price','rate'})
+    seen=[keynorm(row[0]) for row in rows[1:] if row and row[0].strip()]
+    hits=sum(key in known for key in seen)
+    return len(seen)>=3 and hits*2>=len(seen)
 def parse_csv(raw):
     rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig')),strict=True))
     if len(rows)<2 or len(set(rows[0]))!=len(rows[0]) or any(len(r)!=len(rows[0]) for r in rows[1:]): raise InputError('CSV header or row mismatch')
-    return [(f'row:{i}/col:{j}',f'{h}: {v}') for i,r in enumerate(rows[1:],2) for j,(h,v) in enumerate(zip(rows[0],r),1)]
+    if _label_column(rows):
+        return [(f'row:{i}/col:2',f'{row[0].strip()}: {row[1].strip()}') for i,row in enumerate(rows[1:],2) if row[0].strip() and row[1].strip() not in ('','null','None')]
+    passages=[]
+    for i,row in enumerate(rows[1:],2):
+        filled=[(j,value.strip()) for j,value in enumerate(row,1) if value.strip()]
+        if len(filled)==2 and _SUMMARY_LABEL.match(filled[0][1]) and _SUMMARY_NUMBER.fullmatch(filled[1][1]):
+            passages.append((f'row:{i}/col:{filled[1][0]}',f'{filled[0][1].rstrip(":").strip()}: {filled[1][1]}'))
+            continue
+        passages.extend((f'row:{i}/col:{j}',f'{header}: {value}') for j,(header,value) in enumerate(zip(rows[0],row),1))
+    return passages
 def parse_xml(raw):
     root=ElementTree.fromstring(raw)
     def walk(el,path):
@@ -55,7 +94,7 @@ def parse_pdf(raw):
     for p,page in enumerate(reader.pages,1):
         txt=page.extract_text() or ''
         if not txt.strip(): raise InputError('PDF page has no text; provide OCR text or searchable PDF')
-        result.extend((f'page:{p}/line:{i}',line) for i,line in enumerate(txt.splitlines(),1) if line.strip())
+        result.extend(_labeled_passages(f'page:{p}/line:', [line for line in txt.splitlines() if line.strip()]))
     return result
 PARSERS={'.txt':parse_txt,'.json':parse_json,'.csv':parse_csv,'.xml':parse_xml,'.pdf':parse_pdf}
 

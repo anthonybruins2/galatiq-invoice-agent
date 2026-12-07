@@ -8,22 +8,22 @@ from collections import Counter
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from .contracts import InputError, ModelError, Invoice, Fact, Line, ExtractionHandoff, FieldVerification
-from .extraction import parse_label, LINE_RE, offline_extract, canonical, check_anchors, keynorm
+from .extraction import parse_label, LINE_RE, offline_extract, canonical, check_anchors, keynorm, line_item_parts, bare_invoice_id, parent_container, parse_date, parse_money, normalize_item
 from pydantic import ValidationError
 
-PAYABLE={'amount','total','totalamount','invoicetotal','amountdue','grandtotal','totaldue','totalinvoiceamount','balancepayable','totalamountdue','balancedue'}
-NOT_PAYABLE={'subtotal','tax','salestax','unitprice','linetotal','shipping','discount','amountpaid','note'}
-DUE={'duedate','paymentdue','due','paymentduedate','remittancedue','payby','remitby'}
+PAYABLE={'amount','total','totalamount','invoicetotal','amountdue','grandtotal','totaldue','totalinvoiceamount','balancepayable','totalamountdue','balancedue','amt'}
+NOT_PAYABLE={'subtotal','tax','salestax','unitprice','linetotal','lineamount','shipping','discount','amountpaid','note','taxamount','taxrate','rate','price'}
+DUE={'duedate','paymentdue','due','paymentduedate','remittancedue','payby','remitby','duedt'}
 NOT_DUE={'invoicedate','issuedate','shippingdate','shipdate','orderdate','shipped'}
-VENDOR={'vendor','supplier','vendorname','suppliername','seller','billedfrom'}
+VENDOR={'vendor','supplier','vendorname','suppliername','seller','billedfrom','vndr'}
 NOT_VENDOR={'customer','billto','recipient','shipto','shippingdestination','buyer','soldto'}
-ID_LABELS={'invoiceid','invoicenumber','invoice','invoiceno','id','invoice#','invoiceref','invoicereference'}
+ID_LABELS={'invoiceid','invoicenumber','invoice','invoiceno','id','invoice#','invoiceref','invoicereference','inv#','invno'}
 NOT_ID={'purchaseorder','ponumber','po','account','accountnumber','customernumber','pono'}
 ITEM={'item','name','product','sku','itemname','description','productname','productdescription'}
 QTY={'qty','quantity','units','unitsordered','quantityordered','orderedqty'}
 CURRENCY={'currency','currencycode'}
 USD={'USD','US DOLLARS','$'}
-LINE_CONTAINERS={'items','lines','line','row','rows','products','parts','entries'}
+LINE_CONTAINERS={'items','lines','line','lineitem','lineitems','row','rows','products','parts','entries'}
 PARTY_CONTAINERS={'customer','buyer','recipient','shipto','shipping','billto','soldto'}
 AMOUNT_RE=re.compile(r'\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?')
 FINANCIAL_TOKENS=('balance','amount','total','payable')
@@ -78,7 +78,9 @@ def classify(anchor, text):
     elif text.strip().endswith(':') and label and value is None: role='section'
     elif _candidate_fields(text): role='unparsed_item'
     elif label:
-        if scope=='line' and label in PAYABLE: role='line_amount'
+        if label=='name' and parent_container(anchor) in ('vendor','supplier','seller','billedfrom') and value: role='vendor'
+        elif label=='from' and value and '@' not in value: role='vendor'
+        elif scope=='line' and label in PAYABLE: role='line_amount'
         elif scope=='party' and label in ID_LABELS: role='not_id'
         elif scope=='party' and label in VENDOR|ITEM: role='not_vendor'
         elif scope=='line' and label in ID_LABELS: role='not_id'
@@ -96,9 +98,14 @@ def classify(anchor, text):
         elif value and any(token in label for token in FINANCIAL_TOKENS):
             role='unresolved_financial'
     if role=='other':
-        match=LINE_RE.fullmatch(text)
-        if match:
-            role='line_item'; item_value=match.group(1).strip(); qty_value=match.group(2)
+        parsed=line_item_parts(text)
+        if parsed: role='line_item'; item_value,qty_value=parsed
+        else:
+            match=LINE_RE.fullmatch(text)
+            if match:
+                role='line_item'; item_value=match.group(1).strip(); qty_value=match.group(2)
+        bare=bare_invoice_id(text)
+        if role=='other' and bare: role='invoice_id'; value=bare
     if role in ('payable','due','vendor','invoice_id','item','quantity') and not value: role='other'
     return {'anchor':anchor,'text':text,'label':label,'value':value,'role':role,'item_value':item_value,'qty_value':qty_value,'group':None,'scope':scope,'page':_page(anchor)}
 
@@ -114,15 +121,10 @@ def unsupported_currency(evidence):
     return False
 
 def _money(value):
-    if value is None or not AMOUNT_RE.fullmatch(value.strip()): return None
-    return Decimal(value.replace('$','').replace(',','').strip())
+    return parse_money(value)
 
 def _date(value):
-    if not value: return None
-    for fmt in ('%Y-%m-%d','%m/%d/%Y','%B %d, %Y','%b %d, %Y'):
-        try: return datetime.strptime(value.strip(),fmt).date()
-        except ValueError: pass
-    return None
+    return parse_date(value)
 
 def _pairs(rows):
     """Pair item evidence once. Adjacent ungrouped labels may pair; later leftovers may not."""
@@ -139,19 +141,24 @@ def _pairs(rows):
     for members in groups.values():
         items=[row for row in members if row['role']=='item']
         quantities=[row for row in members if row['role']=='quantity']
-        if len(items)==1 and len(quantities)==1:
+        extras=[row for row in members if row['role'] in ('other','unparsed_item')]
+        if len(items)==1 and len(quantities)==1 and not extras:
             pairs.append((items[0],quantities[0]))
             consumed.add(items[0]['anchor']); consumed.add(quantities[0]['anchor'])
-        elif any(row['role'] in ('item','quantity','unparsed_item') or row['scope']=='line' for row in members):
+        elif extras or len(items)>1 or len(quantities)>1 or any(row['scope']=='line' and row['role'] in ('item','quantity') for row in members):
             return None,'incomplete_item_coverage'
-    for index,row in enumerate(rows):
-        if row['role']!='item' or row['group'] or row['anchor'] in consumed: continue
-        nxt=rows[index+1] if index+1<len(rows) else None
-        same_page=nxt is not None and row['page']==nxt['page']
-        if nxt and nxt['role']=='quantity' and not nxt['group'] and same_page:
-            pairs.append((row,nxt)); consumed.add(row['anchor']); consumed.add(nxt['anchor'])
-        else:
+    pending=None
+    for row in rows:
+        if row['anchor'] in consumed: continue
+        if row['role']=='item':
+            if pending is not None: return None,'incomplete_item_coverage'
+            pending=row
+        elif row['role']=='quantity':
+            if pending is None or pending['page']!=row['page']: return None,'incomplete_item_coverage'
+            pairs.append((pending,row)); consumed.add(pending['anchor']); consumed.add(row['anchor']); pending=None
+        elif pending is not None and row['role'] not in ('not_payable','line_amount','currency'):
             return None,'incomplete_item_coverage'
+    if pending is not None: return None,'incomplete_item_coverage'
     for row in rows:
         if row['role']=='quantity' and not row['group'] and row['anchor'] not in consumed:
             return None,'incomplete_item_coverage'
@@ -160,8 +167,8 @@ def _pairs(rows):
 def _expected(pairs):
     found=[]
     for item,qty in pairs:
-        if item['role']=='line_item': found.append((item['anchor'],item['item_value'],item['anchor'],item['qty_value']))
-        else: found.append((item['anchor'],item['value'].strip(),qty['anchor'],qty['value'].strip()))
+        if item['role']=='line_item': found.append((item['anchor'],normalize_item(item['item_value']),item['anchor'],item['qty_value']))
+        else: found.append((item['anchor'],normalize_item(item['value']),qty['anchor'],qty['value'].strip()))
     return found
 
 def _distinct(rows, role, parse):
@@ -265,7 +272,7 @@ def verify_invoice(proposal, evidence, source, authorized_id=None):
         if isinstance(item,str): return _fail(item)
         if isinstance(qty,str): return _fail(qty)
         if item['role'] not in ('item','line_item') or qty['role'] not in ('quantity','line_item'): return _fail('unsupported_semantic_role')
-        proposed.append((line.item.anchor,line.item.value.strip(),line.quantity.anchor,line.quantity.value.strip()))
+        proposed.append((line.item.anchor,normalize_item(line.item.value),line.quantity.anchor,line.quantity.value.strip()))
     if Counter(proposed)!=Counter(expected):
         return _fail('incomplete_item_coverage' if len(proposed)<len(expected) else 'wrong_line_association')
     try: normalized=canonical(proposal,evidence)

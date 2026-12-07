@@ -336,7 +336,120 @@ The ledger has one row: `demo-001`, 125.00, `mock-f27566cb02a946d482abbed7793819
 
 Milestone F is accepted within this tested offline and live synthetic scope: the earlier offline browser session, the preserved failed live batch, the diagnostic correction, and this successful retest. The failed batch remains `held` / `model_failure` with an unknown HTTP status. The retest does not explain that failure. The original twenty assessment invoices were not evaluated.
 
-The acceptance checkpoint on this same implementation reconfirmed 207 passed in 39.21 seconds and the demonstration 6/6: `clean.txt` `paid_mock` 172.66 ms, `clean.csv` `paid_mock` 80.16 ms, `clean.xml` `paid_mock` 70.93 ms, `clean.pdf` `paid_mock` 71.47 ms, `mismatch.json` `rejected` / `stock_mismatch` 53.53 ms, and the second `clean.txt` `duplicate` 29.49 ms. No application behavior was changed for this checkpoint.
+The acceptance checkpoint on this same implementation reconfirmed 207 passed in 39.21 seconds and the demonstration 6/6: `clean.txt` `paid_mock` 172.66 ms, `clean.csv` `paid_mock` 80.16 ms, `clean.xml` `paid_mock` 70.93 ms, `clean.pdf` `paid_mock` 71.47 ms, `mismatch.json` `rejected` / `stock_mismatch` 53.53 ms, and the second `clean.txt` `duplicate` 29.49 ms. No application behavior was changed for this checkpoint. That tree was then committed locally as `54de5ae`.
+
+## Milestone H preparation
+
+`scripts/heldout_eval.py` prepares a manifest, a human ground-truth worksheet, and an offline run on a new ledger. It refuses to score before the key is frozen, does not call a provider, and does not fill missing answers from the application. The operator commands are in `docs/milestone_h_plan.md`. At preparation, the harness tests passed with the existing suite: 211 passed in 34.61 seconds, and application code had not changed after `54de5ae`. The initial scored run and the later corrective run are recorded below. The initial files were not overwritten.
+
+## Milestone H initial offline evaluation
+
+This is the first scored offline reading of the twenty original documents. It is preserved at `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-initial-20261207-032136-001`. The files were not modified.
+
+| Record | SHA-256 |
+|---|---|
+| `evaluation/evaluation_record.json` | `f25e960fac76fe7f0e3c0ff718eef9184782fad7f54bcac321216e648a7f76f8` |
+| `evaluation/invoice_results.json` | `fd3ab08421e4f6743ba7d38ca424057a61848d65fd517d0073b2201a9d42af06` |
+| `evaluation/summary.md` | `0fccc2d3005ae30fe9d196081d26e84fba2aeb9f19b3ae3e4bdd1ccf69ca8696` |
+
+The preserved record identifies application checkpoint `54de5aea529b0646b5197f4d120a4c41ada57a7c`, dataset directory `data/invoices`, and creation `2026-12-07T09:21:39.689608+00:00`. The operator's frozen dataset revision is `2f150152b962ccd24b35e515e56b04f673d410bc`. The frozen key is `galatiq-milestone-h-v2-operator-approved-20261207`, SHA-256 `f511770a97378ef05399e8de635a0d736225ee7dd930feceb92cf1b2b056d5b7`. The key was not modified. The initial record stores the git revision but not a hash of the uncommitted harness, so that harness hash is unavailable.
+
+| Result | Value |
+|---|---|
+| Documents attempted | 20/20 |
+| Mode | `offline_mock` |
+| Workflow dispositions | 20/20 |
+| Held / paid / rejected / duplicate | 20 / 0 / 0 / 0 |
+| Extraction completion | 0/20 |
+| Material field groups | 0/97 |
+| Recorded evidence | 0/10 |
+| Inventory validation | 0/19 |
+| Financial disposition | 4/20 (20 percent) |
+| Correct payments / rejections / holds / duplicates | 0/7, 0/7, 4/4, 0/2 |
+| Incorrect simulated payments | 0 |
+| Ledger | 0 rows, $0.00; expected 7 rows, $36,300.00 |
+| Application failures | 0 |
+| Model calls / extraction repeats / review corrections / provider responses | 38 / 19 / 0 / 0 |
+| Processing time | total 860.84 ms; mean 43.042 ms; median 39.74 ms; p90 50.647 ms |
+
+All twenty source identifiers match the frozen key and the dataset manifest. All twenty normalized invoices are empty. Inventory, approval, critique, policy, and payment are null. Sixteen dispositions differ from the key. The harness's unexpected-hold count is 14 because that count leaves out the two expected duplicates; including those duplicates, 16 holds were unexpected. A matching hold disposition does not show that the hold had the correct business reason. The 43.042 ms mean is failure-path time, not a successful-processing benchmark. Rescoring the preserved rows with the later measurements gives 16 unexpected holds including duplicates, 77 missing required fields, 0 incorrect populated fields, 0/59 line items, inventory not reached 19/19, and 8/15 obligation reconciliations. Payment-amount accuracy has no paid rows to compare. Structured hold-reason accuracy is unavailable because the key has no reason-code list. Currency accuracy is 1/17 only because the explicit EUR hold is visible in the reason code; the result has no currency field.
+
+## Milestone H.4 post-evaluation corrective test
+
+This run is post-evaluation corrective testing. It is not a second unseen held-out evaluation. Runtime: `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-post-20261207-035500-001`. The ledger started empty. The dataset, frozen key, sorted order, and business rules were unchanged. No provider call was made.
+
+The application source is the dirty tree after `54de5ae`. The harness SHA-256 for this run is `8a3e947300a52e125e3c8e661efc3c7b6cf99bdde555f726b218b2c38f4f5414`. Label: `post-evaluation-corrective`.
+
+| Original metric | Initial | Corrective |
+|---|---|---|
+| Attempted | 20/20 | 20/20 |
+| Disposition | 4/20 | 20/20 |
+| Material fields | 0/97 | 85/97 |
+| Evidence | 0/10 | 176/178 |
+| Inventory | 0/19 | 17/19 |
+| Payments | 0/7 | 7/7 |
+| Rejections | 0/7 | 7/7 |
+| Holds | 4/4 | 4/4 |
+| Duplicates | 0/2 | 2/2 |
+| Incorrect payments | 0 | 0 |
+| Ledger | $0.00 | $36,300.00 |
+| Mean application time | 43.042 ms | 74.185 ms |
+
+The corrective ledger has seven rows: `inv-1001` $5,000.00, `inv-1004` $1,890.00, `inv-1006` $2,750.00, `inv-1010` $7,185.00, `inv-1011` $3,000.00, `inv 1012` $9,975.00, and `inv-1015` $6,500.00. Their sum is $36,300.00. Each paid obligation reconciles to the key. There is no second payment.
+
+Enhanced measurements on the corrective run: unexpected holds including expected duplicates 0; missing required fields 9; incorrect populated fields 0; line items 54/59; payment amounts 7/7; inventory not reached 2 and incorrect 0; payable evidence 64/64. Currency remains 1/17 because a normalized result still has no currency field. Structured hold reasons remain unavailable. The nine missing fields and five missing line items are the empty normalized records on `invoice_1003.txt`, `invoice_1009.json`, and `invoice_1014.xml`. Those three dispositions are the expected holds. `invoice_1003.txt` stops on the unresolved relative due date. `invoice_1009.json` stops on the invalid amount. `invoice_1014.xml` stops on explicit EUR. None of those holds reaches a populated field record, so the original inventory rate counts the first two as misses even though the inventory stage was not reached. No populated field disagreed with the key.
+
+Corrective processing used 87 model calls, 2 extraction repeats, 0 review corrections, and 0 provider responses. Total application time was 1,483.7 ms, median 63.8 ms, p90 120.968 ms. That is still local offline time. It is not a live-model benchmark. The initial mean is not comparable as a success benchmark.
+
+## Milestone H.4 acceptance
+
+The corrective artifacts were independently inspected and accepted within this offline scope. The runtime remains `%LOCALAPPDATA%\acme-invoice-agent\runtime\milestone-h-post-20261207-035500-001`. The frozen key remains `f511770a97378ef05399e8de635a0d736225ee7dd930feceb92cf1b2b056d5b7`. The corrective harness SHA-256 remains `8a3e947300a52e125e3c8e661efc3c7b6cf99bdde555f726b218b2c38f4f5414`.
+
+Independent recalculation from the exported invoice records and payment ledger:
+
+| Result | Value |
+|---|---|
+| Documents attempted | 20/20 |
+| Financial dispositions | 20/20 |
+| New simulated payments | 7/7 |
+| Rejections | 7/7 |
+| Holds | 4/4 |
+| Duplicate receipts | 2/2 |
+| Incorrect simulated payments | 0 |
+| Additional duplicate payments | 0 |
+| Total simulated payments | $36,300.00 |
+| Payment amount discrepancies | $0.00 |
+| Named obligation reconciliation | 15/15 |
+| Extraction completion | 17/20 |
+| Material field groups | 85/97 |
+| Populated material field groups | 85/85 |
+| Individual line-item instances | 54/59 |
+| Recorded evidence coverage | 176/178 |
+| Payable evidence coverage | 64/64 |
+| Inventory validation | 17/19 |
+| Inventory validation reached | 17/17 correct |
+| Approval and critique agreement | 16/16 |
+| Offline model calls | 87 |
+| Extraction repeats | 2 |
+| Review corrections | 0 |
+| Provider responses | 0 |
+| Total application time | 1483.7 ms |
+| Mean / median / p90 | 74.185 ms / 63.8 ms / 120.968 ms |
+
+All twenty embedded expected records match the frozen key and the initial evaluation reference. All twenty document identifiers, hashes, processing order, and dataset manifest entries match the initial evaluation. Both duplicate representations returned their original payment receipt identifiers. The initial artifact hashes recorded above still identify those files.
+
+These limits stay in force:
+
+- INV-1003 and INV-1009 do not reach inventory validation.
+- INV-1014 holds because its currency is explicit EUR.
+- The three expected holds do not return a normalized invoice.
+- The twelve absent material field groups remain in the original accuracy denominator.
+- No populated material field differs from the frozen reference.
+- Currency accuracy cannot be measured from the current normalized output schema.
+- Structured hold-reason accuracy is unavailable because the frozen key has no structured expected reason-code list.
+- Offline timings are application time, not Grok processing time.
+- The corrective evaluation uses previously inspected documents and is not an unseen held-out evaluation.
+- No rejected or held amount is claimed as realized savings.
 
 ## Milestone A.1 live connectivity metrics
 
@@ -371,5 +484,5 @@ These are proposed project targets, not official rubric weights. Zero failures i
 | Unsupported verified material claims | zero in evaluated outputs | Met for the current false-extraction and locator tests. |
 | Payable-invoice field evidence | 100 percent of required fields | Met for the current payable synthetic fixtures. |
 | File formats | five of five | Met on synthetic TXT, PDF, CSV, JSON, and XML. |
-| Original documents | twenty of twenty after authorization | Not run. |
+| Original documents | twenty of twenty after authorization | Initial offline score preserved, then one post-evaluation corrective run. Disposition 20/20 and ledger $36,300.00 on the corrective run. Not a second unseen held-out test and not a live-provider result. |
 | Live latency, tokens, and cost | recorded | Recorded for isolated connectivity only: combined HTTP 3546.85 ms, 4400 total tokens, token estimate $0.009416, provider-reported cost $0.004232. Not the invoice workflow, and not a spending cap. Mocked HTTP is not this measurement. |
